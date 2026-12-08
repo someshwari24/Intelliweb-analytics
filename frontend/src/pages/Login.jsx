@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   Link,
@@ -58,7 +57,9 @@ function Login() {
 
       <div className="auth-card">
 
-        <h2 className="brand">IntelliWeb Analytics</h2>
+        <h2 className="brand">
+          IntelliWeb Analytics
+        </h2>
 
         <p className="text-center text-muted">
           AI-Powered Web Traffic Analysis
@@ -82,7 +83,10 @@ function Login() {
 
         <form onSubmit={handleSubmit}>
 
-          <label className="form-label">Email</label>
+          <label className="form-label">
+            Email
+          </label>
+
           <input
             type="email"
             name="email"
@@ -93,7 +97,10 @@ function Login() {
             required
           />
 
-          <label className="form-label">Password</label>
+          <label className="form-label">
+            Password
+          </label>
+
           <input
             type="password"
             name="password"

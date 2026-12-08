@@ -1,6 +1,16 @@
+from flask import (
+    Blueprint,
+    request,
+    jsonify,
+    Response,
+    current_app
+)
 
-from flask import Blueprint, request, jsonify, Response
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import (
+    jwt_required,
+    get_jwt_identity
+)
+
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 from datetime import datetime, timezone
@@ -13,9 +23,6 @@ import ipaddress
 import urllib3
 import certifi
 import os
-
-
-website_bp = Blueprint("websites", __name__)
 
 
 # Validate website URL
@@ -31,7 +38,9 @@ def validate_url(url):
         or parsed.port not in (None, 443)
         or parsed.fragment
     ):
-        raise ValueError("Enter a valid HTTPS website URL")
+        raise ValueError(
+            "Enter a valid HTTPS website URL"
+        )
 
     return parsed
 
@@ -48,13 +57,20 @@ def fetch_website(url):
         type=socket.SOCK_STREAM
     )
 
-    ips = {address[4][0] for address in addresses}
+    ips = {
+        address[4][0]
+        for address in addresses
+    }
 
+    # Prevent access to private and local IP addresses
     if not ips or any(
         not ipaddress.ip_address(ip).is_global
+        or ipaddress.ip_address(ip).is_multicast
         for ip in ips
     ):
-        raise ValueError("Only public websites are allowed")
+        raise ValueError(
+            "Only public websites are allowed"
+        )
 
     ip = sorted(ips)[0]
 
@@ -93,8 +109,10 @@ def fetch_website(url):
         )
 
         if response.status != 200:
+
             raise ValueError(
-                "Website must return HTTP 200 without redirects"
+                "Website must return HTTP 200 "
+                "without redirects"
             )
 
         html = response.read(
@@ -103,7 +121,10 @@ def fetch_website(url):
         )
 
         if len(html) > 2000000:
-            raise ValueError("Website HTML is too large")
+
+            raise ValueError(
+                "Website HTML is too large"
+            )
 
         return html
 
@@ -115,7 +136,13 @@ def fetch_website(url):
         pool.close()
 
 
+# Initialize website routes
 def init_website_routes(db):
+
+    website_bp = Blueprint(
+        "websites",
+        __name__
+    )
 
     websites = db["websites"]
 
@@ -124,8 +151,12 @@ def init_website_routes(db):
         "http://localhost:5000"
     ).rstrip("/")
 
+    # Prevent duplicate website registration
     websites.create_index(
-        [("userId", 1), ("websiteUrl", 1)],
+        [
+            ("userId", 1),
+            ("websiteUrl", 1)
+        ],
         unique=True
     )
 
@@ -133,12 +164,27 @@ def init_website_routes(db):
     # Convert MongoDB document to JSON
     def serialize(website):
 
+        website = dict(website)
+
         website["_id"] = str(website["_id"])
+
+        for field in ["createdAt", "verifiedAt"]:
+
+            value = website.get(field)
+
+            if isinstance(value, datetime):
+
+                if value.tzinfo is None:
+                    value = value.replace(
+                        tzinfo=timezone.utc
+                    )
+
+                website[field] = value.isoformat()
 
         return website
 
 
-    # API 1: Register website
+    # API 1: Register Website
     @website_bp.route(
         "/api/websites/register",
         methods=["POST"]
@@ -148,7 +194,13 @@ def init_website_routes(db):
 
         user_id = str(get_jwt_identity())
 
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+
+            return jsonify({
+                "message": "Invalid request data"
+            }), 400
 
         name = data.get("websiteName", "")
         url = data.get("websiteUrl", "")
@@ -158,6 +210,7 @@ def init_website_routes(db):
             isinstance(value, str)
             for value in (name, url, category)
         ):
+
             return jsonify({
                 "message": "Invalid input"
             }), 400
@@ -166,18 +219,21 @@ def init_website_routes(db):
         url = url.strip()
         category = category.strip()
 
+        # Required fields
         if not name or not url:
 
             return jsonify({
                 "message": "Name and URL are required"
             }), 400
 
+        # Input length validation
         if len(name) > 100 or len(url) > 2048:
 
             return jsonify({
                 "message": "Input is too long"
             }), 400
 
+        # Validate category
         allowed_categories = [
             "Other",
             "E-Commerce",
@@ -193,6 +249,7 @@ def init_website_routes(db):
                 "message": "Invalid category"
             }), 400
 
+        # Validate website URL
         try:
 
             validate_url(url)
@@ -203,6 +260,7 @@ def init_website_routes(db):
                 "message": str(e)
             }), 400
 
+        # Check duplicate website
         existing = websites.find_one({
             "userId": user_id,
             "websiteUrl": url
@@ -214,8 +272,10 @@ def init_website_routes(db):
                 "message": "Website already registered"
             }), 409
 
+        # Generate unique verification token
         token = secrets.token_urlsafe(32)
 
+        # Create website document
         website = {
             "userId": user_id,
             "websiteName": name,
@@ -244,7 +304,7 @@ def init_website_routes(db):
         }), 201
 
 
-    # API 2: Get registered websites
+    # API 2: Get Registered Websites
     @website_bp.route(
         "/api/websites",
         methods=["GET"]
@@ -264,7 +324,7 @@ def init_website_routes(db):
         ]), 200
 
 
-    # API 3: Verify website ownership
+    # API 3: Verify Website Ownership
     @website_bp.route(
         "/api/websites/<website_id>/verify",
         methods=["POST"]
@@ -274,12 +334,14 @@ def init_website_routes(db):
 
         user_id = str(get_jwt_identity())
 
+        # Validate website ID
         if not ObjectId.is_valid(website_id):
 
             return jsonify({
                 "message": "Invalid website ID"
             }), 400
 
+        # Find website belonging to current user
         website = websites.find_one({
             "_id": ObjectId(website_id),
             "userId": user_id
@@ -291,6 +353,7 @@ def init_website_routes(db):
                 "message": "Website not found"
             }), 404
 
+        # Fetch and verify website HTML
         try:
 
             html = fetch_website(
@@ -306,7 +369,10 @@ def init_website_routes(db):
                 "script",
                 attrs={
                     "src": f"{backend_url}/tracker.js",
-                    "data-website-id": website_id,
+
+                    "data-website-id":
+                        str(website["_id"]),
+
                     "data-verification-token":
                         website["verificationToken"]
                 }
@@ -320,7 +386,17 @@ def init_website_routes(db):
                         "Install the script and try again."
                 }), 400
 
+        except ValueError as e:
+
+            return jsonify({
+                "message": str(e)
+            }), 400
+
         except Exception:
+
+            current_app.logger.exception(
+                "Website verification failed"
+            )
 
             return jsonify({
                 "message":
@@ -328,7 +404,8 @@ def init_website_routes(db):
                     "Check the URL and try again."
             }), 400
 
-        websites.update_one(
+        # Update verification status
+        result = websites.update_one(
             {
                 "_id": ObjectId(website_id),
                 "userId": user_id
@@ -342,12 +419,18 @@ def init_website_routes(db):
             }
         )
 
+        if result.matched_count == 0:
+
+            return jsonify({
+                "message": "Website not found"
+            }), 404
+
         return jsonify({
             "message": "Website verified successfully"
         }), 200
 
 
-    # API 4: Delete website
+    # API 4: Delete Website
     @website_bp.route(
         "/api/websites/<website_id>",
         methods=["DELETE"]
@@ -379,7 +462,7 @@ def init_website_routes(db):
         }), 200
 
 
-    # API 5: Provide tracking script
+    # API 5: Provide Tracking Script
     @website_bp.route(
         "/tracker.js",
         methods=["GET"]
@@ -391,8 +474,16 @@ def init_website_routes(db):
 
             const script = document.currentScript;
 
+            if (!script) {
+                return;
+            }
+
             const websiteId =
                 script.dataset.websiteId;
+
+            if (!websiteId) {
+                return;
+            }
 
             console.log(
                 "IntelliWeb tracker installed:",
@@ -406,5 +497,6 @@ def init_website_routes(db):
             script,
             mimetype="application/javascript"
         )
+
 
     return website_bp

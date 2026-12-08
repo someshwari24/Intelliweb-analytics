@@ -1,184 +1,298 @@
-
-import { useState } from "react";
-//import { useNavigate } from "react-router-dom";
-import api from "../api";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import api from "../api";
 
-function Dashboard({ user }) {
+export default function Dashboard({ user }) {
 
-  const navigate = useNavigate();
-  const [error, setError] = useState("");
+    const navigate = useNavigate();
 
-  async function handleLogout() {
+    const [websites, setWebsites] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [logoutLoading, setLogoutLoading] = useState(false);
+    const [error, setError] = useState("");
 
-    try {
+    // Fetch registered websites
+    const loadWebsites = async () => {
 
-      await api.post("/logout");
+        try {
 
-      navigate("/login", { replace: true });
+            setLoading(true);
+            setError("");
 
-    } catch (err) {
+            const response = await api.get("/websites");
 
-      if (
-        err.response?.status === 401 ||
-        err.response?.status === 422
-      ) {
-        navigate("/login", { replace: true });
-      } else {
-        setError("Logout failed. Please try again.");
-      }
-    }
-  }
+            if (Array.isArray(response.data)) {
+                setWebsites(response.data);
+            } else {
+                setError("Invalid website data received");
+            }
 
-  return (
+        } catch (error) {
 
-    <div className="dashboard">
+            setError(
+                error.response?.data?.message ||
+                "Unable to load website statistics"
+            );
 
-      <nav className="dashboard-nav">
+        } finally {
 
-        <h3 className="m-0">IntelliWeb Analytics</h3>
+            setLoading(false);
 
-        <button
-          className="btn btn-outline-light"
-          onClick={handleLogout}
-        >
-          Logout
-        </button>
+        }
+    };
 
-      </nav>
+    // Load website information when dashboard opens
+    useEffect(() => {
 
-      <main className="container py-5">
+        loadWebsites();
 
-        {error && (
-          <div className="alert alert-danger">
-            {error}
-          </div>
-        )}
+    }, []);
 
-        <h2>Welcome, {user.name}!</h2>
+    // Calculate website statistics
+    const totalWebsites = websites.length;
 
-        <p className="text-muted">
-          Monitor, analyze and predict your website traffic.
-        </p>
+    const verifiedWebsites = websites.filter(
+        website => website.isVerified === true
+    ).length;
 
-        <div className="card p-4 mb-4">
+    const pendingWebsites = totalWebsites - verifiedWebsites;
 
-          <h4>Account Information</h4>
+    // Logout
+    const handleLogout = async () => {
 
-          <p>
-            <strong>Name:</strong> {user.name}
-          </p>
+        try {
 
-          <p>
-            <strong>Username:</strong> {user.username}
-          </p>
+            setLogoutLoading(true);
 
-          <p className="mb-0">
-            <strong>Email:</strong> {user.email}
-          </p>
+            await api.post("/logout");
+
+            navigate("/login", { replace: true });
+
+        } catch (error) {
+
+            if ([401, 422].includes(error.response?.status)) {
+
+                navigate("/login", { replace: true });
+
+            } else {
+
+                setError("Logout failed. Please try again.");
+
+            }
+
+        } finally {
+
+            setLogoutLoading(false);
+
+        }
+    };
+
+    return (
+
+        <div className="dashboard">
+
+            {/* Navigation Bar */}
+
+            <nav className="dashboard-nav">
+
+                <h3 className="mb-0">
+                    IntelliWeb Analytics
+                </h3>
+
+                <button
+                    className="btn btn-light"
+                    onClick={handleLogout}
+                    disabled={logoutLoading}
+                >
+                    {logoutLoading
+                        ? "Logging out..."
+                        : "Logout"}
+                </button>
+
+            </nav>
+
+            <div className="container py-4">
+
+                {/* Welcome Section */}
+
+                <h2>
+                    Welcome, {user?.name || "User"}!
+                </h2>
+
+                <p className="text-muted">
+                    Monitor, analyze and predict your website traffic.
+                </p>
+
+                {/* Error Message */}
+
+                {error && (
+                    <div className="alert alert-danger">
+                        {error}
+                    </div>
+                )}
+
+                {/* Website Statistics */}
+
+                <div className="row g-3 mb-4">
+
+                    <div className="col-md-4">
+
+                        <div className="metric-card">
+
+                            <h6>Total Websites</h6>
+
+                            <h2>
+                                {loading || error
+                                    ? "--"
+                                    : totalWebsites}
+                            </h2>
+
+                        </div>
+
+                    </div>
+
+                    <div className="col-md-4">
+
+                        <div className="metric-card">
+
+                            <h6>Verified Websites</h6>
+
+                            <h2 className="text-success">
+                                {loading || error
+                                    ? "--"
+                                    : verifiedWebsites}
+                            </h2>
+
+                        </div>
+
+                    </div>
+
+                    <div className="col-md-4">
+
+                        <div className="metric-card">
+
+                            <h6>Pending Verification</h6>
+
+                            <h2 className="text-warning">
+                                {loading || error
+                                    ? "--"
+                                    : pendingWebsites}
+                            </h2>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {/* Traffic Statistics */}
+
+                <div className="row g-3 mb-4">
+
+                    <div className="col-md-3">
+
+                        <div className="metric-card">
+
+                            <h6>Total Visitors</h6>
+                            <h2>--</h2>
+
+                        </div>
+
+                    </div>
+
+                    <div className="col-md-3">
+
+                        <div className="metric-card">
+
+                            <h6>Page Views</h6>
+                            <h2>--</h2>
+
+                        </div>
+
+                    </div>
+
+                    <div className="col-md-3">
+
+                        <div className="metric-card">
+
+                            <h6>Predicted Traffic</h6>
+                            <h2>--</h2>
+
+                        </div>
+
+                    </div>
+
+                    <div className="col-md-3">
+
+                        <div className="metric-card">
+
+                            <h6>Anomalies Detected</h6>
+                            <h2>--</h2>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {/* Website Management */}
+
+                <div className="card p-4 mb-4">
+
+                    <h4>Website Management</h4>
+
+                    <p className="text-muted">
+                        Register, verify and manage your websites.
+                    </p>
+
+                    <div>
+
+                        <Link
+                            to="/websites"
+                            className="btn btn-primary me-2"
+                        >
+                            Manage Websites
+                        </Link>
+
+                        <button
+                            className="btn btn-outline-primary"
+                            onClick={loadWebsites}
+                            disabled={loading}
+                        >
+                            {loading
+                                ? "Loading..."
+                                : "Refresh Statistics"}
+                        </button>
+
+                    </div>
+
+                </div>
+
+                {/* Account Information */}
+
+                <div className="card p-4">
+
+                    <h4>Account Information</h4>
+
+                    <p>
+                        <strong>Name: </strong>
+                        {user?.name}
+                    </p>
+
+                    <p>
+                        <strong>Username: </strong>
+                        {user?.username}
+                    </p>
+
+                    <p>
+                        <strong>Email: </strong>
+                        {user?.email}
+                    </p>
+
+                </div>
+
+            </div>
 
         </div>
-
-        <div className="row g-3">
-
-          <div className="col-md-3">
-            <div className="metric-card">
-              <h6>Registered Websites</h6>
-              <h2>0</h2>
-            </div>
-          </div>
-
-          <div className="col-md-3">
-            <div className="metric-card">
-              <h6>Total Visitors</h6>
-              <h2>--</h2>
-            </div>
-          </div>
-
-          <div className="col-md-3">
-            <div className="metric-card">
-              <h6>Predicted Traffic</h6>
-              <h2>--</h2>
-            </div>
-          </div>
-
-          <div className="col-md-3">
-            <div className="metric-card">
-              <h6>Active Alerts</h6>
-              <h2>--</h2>
-            </div>
-          </div>
-
-        </div>
-
-        <div className="card p-4 mt-4">
-
-          <h4>My Websites</h4>
-
-          <p className="text-muted">
-            No websites registered yet.
-          </p>
-
-          <button
-            className="btn btn-primary"
-            disabled
-          >
-            Add Website - Coming in Phase 2
-          </button>
-
-        </div>
-
-      </main>
-
-    </div>
-  );
+    );
 }
-
-export function Dashboard({ user }) {
-
-  const navigate = useNavigate();
-
-
-  function logout() {
-
-    localStorage.removeItem("token");
-
-    navigate("/login", { replace: true });
-
-  }
-
-
-  return (
-
-    <div className="dashboard">
-
-      <h1>IntelliWeb Analytics</h1>
-
-      <h2>Welcome, {user?.name || "User"}</h2>
-
-      <p>
-        AI-Powered Web Traffic Analysis
-        and Predictive Monitoring System
-      </p>
-
-      <div className="dashboard-menu">
-
-        <Link to="/websites">
-
-          <button>Manage Websites</button>
-
-        </Link>
-
-        <button onClick={logout}>
-          Logout
-        </button>
-
-      </div>
-
-    </div>
-
-  );
-
-}
-
-export default Dashboard;

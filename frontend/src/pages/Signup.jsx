@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
@@ -35,6 +34,11 @@ function Signup() {
       return;
     }
 
+    if (form.password.length < 8) {
+      setError("Password must contain at least 8 characters");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -42,6 +46,7 @@ function Signup() {
       await api.post("/signup", form);
 
       navigate("/login", {
+        replace: true,
         state: {
           message: "Registration successful. Please login."
         }
@@ -65,7 +70,13 @@ function Signup() {
 
       <div className="auth-card">
 
-        <h2 className="brand">IntelliWeb Analytics</h2>
+        <h2 className="brand">
+          IntelliWeb Analytics
+        </h2>
+
+        <p className="text-center text-muted">
+          AI-Powered Web Traffic Analysis
+        </p>
 
         <h4 className="text-center mb-4">
           Create Account
@@ -79,7 +90,10 @@ function Signup() {
 
         <form onSubmit={handleSubmit}>
 
-          <label className="form-label">Full Name</label>
+          <label className="form-label">
+            Full Name
+          </label>
+
           <input
             type="text"
             name="name"
@@ -90,7 +104,10 @@ function Signup() {
             required
           />
 
-          <label className="form-label">Username</label>
+          <label className="form-label">
+            Username
+          </label>
+
           <input
             type="text"
             name="username"
@@ -101,7 +118,10 @@ function Signup() {
             required
           />
 
-          <label className="form-label">Email</label>
+          <label className="form-label">
+            Email
+          </label>
+
           <input
             type="email"
             name="email"
@@ -112,7 +132,10 @@ function Signup() {
             required
           />
 
-          <label className="form-label">Password</label>
+          <label className="form-label">
+            Password
+          </label>
+
           <input
             type="password"
             name="password"
@@ -128,6 +151,7 @@ function Signup() {
           <label className="form-label">
             Confirm Password
           </label>
+
           <input
             type="password"
             name="confirmPassword"
