@@ -2,20 +2,17 @@ from flask import (
     Blueprint,
     request,
     jsonify,
-    Response,
     current_app
 )
 
-from flask_jwt_extended import (
-    jwt_required,
-    get_jwt_identity
-)
+from routes.auth import token_required
 
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from bs4 import BeautifulSoup
+from flask import send_from_directory
 
 import secrets
 import socket
@@ -189,10 +186,10 @@ def init_website_routes(db):
         "/api/websites/register",
         methods=["POST"]
     )
-    @jwt_required()
-    def register_website():
+    @token_required
+    def register_website(current_user):
 
-        user_id = str(get_jwt_identity())
+        user_id = str(current_user["_id"])
 
         data = request.get_json(silent=True)
 
@@ -309,10 +306,10 @@ def init_website_routes(db):
         "/api/websites",
         methods=["GET"]
     )
-    @jwt_required()
-    def get_websites():
+    @token_required
+    def get_websites(current_user):
 
-        user_id = str(get_jwt_identity())
+        user_id = str(current_user["_id"])
 
         result = websites.find({
             "userId": user_id
@@ -329,10 +326,10 @@ def init_website_routes(db):
         "/api/websites/<website_id>/verify",
         methods=["POST"]
     )
-    @jwt_required()
-    def verify_website(website_id):
+    @token_required
+    def verify_website(current_user, website_id):
 
-        user_id = str(get_jwt_identity())
+        user_id = str(current_user["_id"])
 
         # Validate website ID
         if not ObjectId.is_valid(website_id):
@@ -435,10 +432,10 @@ def init_website_routes(db):
         "/api/websites/<website_id>",
         methods=["DELETE"]
     )
-    @jwt_required()
-    def delete_website(website_id):
+    @token_required
+    def delete_website(current_user, website_id):
 
-        user_id = str(get_jwt_identity())
+        user_id = str(current_user["_id"])
 
         if not ObjectId.is_valid(website_id):
 
@@ -468,35 +465,10 @@ def init_website_routes(db):
         methods=["GET"]
     )
     def tracker():
-
-        script = """
-        (function () {
-
-            const script = document.currentScript;
-
-            if (!script) {
-                return;
-            }
-
-            const websiteId =
-                script.dataset.websiteId;
-
-            if (!websiteId) {
-                return;
-            }
-
-            console.log(
-                "IntelliWeb tracker installed:",
-                websiteId
-            );
-
-        })();
-        """
-
-        return Response(
-            script,
+        return send_from_directory(
+            current_app.static_folder,
+            "tracker.js",
             mimetype="application/javascript"
         )
-
 
     return website_bp
