@@ -28,10 +28,10 @@ website_bp = Blueprint("website", __name__)
 # ==========================================
 
 def get_backend_url():
-
-    return os.getenv(
-        "BACKEND_URL",
-        "http://localhost:5000"
+    return (
+        os.getenv("BACKEND_URL")
+        or os.getenv("RENDER_EXTERNAL_URL")
+        or "http://localhost:5000"
     ).rstrip("/")
 
 
@@ -72,14 +72,14 @@ def is_valid_url(url):
 # HELPER: GENERATE TRACKING SCRIPT
 # ==========================================
 
-def generate_tracking_script(website_id, token):
+def generate_tracking_script(website_id, verification_token):
 
     backend_url = get_backend_url()
 
     return (
         f'<script src="{backend_url}/tracker.js" '
         f'data-website-id="{website_id}" '
-        f'data-verification-token="{token}" '
+        f'data-verification-token="{verification_token}" '
         f'defer></script>'
     )
 
