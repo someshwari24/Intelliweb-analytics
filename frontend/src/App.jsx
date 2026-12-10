@@ -1,23 +1,56 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
+// Authentication Pages
 import Signup from "./pages/Signup.jsx";
 import Login from "./pages/Login.jsx";
+
+// Dashboard and Website Management
 import Dashboard from "./pages/Dashboard.jsx";
 import { Websites } from "./pages/Websites.jsx";
+
+// Analytics and Machine Learning Pages
+import Analytics from "./pages/Analytics.jsx";
+import Prediction from "./pages/Prediction.jsx";
+import Anomalies from "./pages/Anomalies.jsx";
+
+// Phase 8 - Alerts and Monitoring
+import Alerts from "./pages/Alerts.jsx";
+import AlertSettings from "./pages/AlertSettings.jsx";
+
+// Protected Route
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 
+
 export default function App() {
+
     return (
+
         <BrowserRouter>
+
             <Routes>
+
+                {/* Default Route */}
+
                 <Route
                     path="/"
                     element={<Navigate to="/login" replace />}
                 />
 
-                <Route path="/signup" element={<Signup />} />
 
-                <Route path="/login" element={<Login />} />
+                {/* Public Routes */}
+
+                <Route
+                    path="/signup"
+                    element={<Signup />}
+                />
+
+                <Route
+                    path="/login"
+                    element={<Login />}
+                />
+
+
+                {/* Protected Dashboard */}
 
                 <Route
                     path="/dashboard"
@@ -28,6 +61,9 @@ export default function App() {
                     }
                 />
 
+
+                {/* Website Management */}
+
                 <Route
                     path="/websites"
                     element={
@@ -37,11 +73,78 @@ export default function App() {
                     }
                 />
 
+
+                {/* Traffic Analytics */}
+
+                <Route
+                    path="/analytics"
+                    element={
+                        <ProtectedRoute>
+                            {() => <Analytics />}
+                        </ProtectedRoute>
+                    }
+                />
+
+
+                {/* AI Traffic Prediction */}
+
+                <Route
+                    path="/prediction"
+                    element={
+                        <ProtectedRoute>
+                            {() => <Prediction />}
+                        </ProtectedRoute>
+                    }
+                />
+
+
+                {/* AI Anomaly Detection */}
+
+                <Route
+                    path="/anomalies"
+                    element={
+                        <ProtectedRoute>
+                            {() => <Anomalies />}
+                        </ProtectedRoute>
+                    }
+                />
+
+
+                {/* Phase 8 - Alerts and Notifications */}
+
+                <Route
+                    path="/alerts"
+                    element={
+                        <ProtectedRoute>
+                            {() => <Alerts />}
+                        </ProtectedRoute>
+                    }
+                />
+
+
+                {/* Phase 8 - Alert Settings */}
+
+                <Route
+                    path="/alert-settings"
+                    element={
+                        <ProtectedRoute>
+                            {() => <AlertSettings />}
+                        </ProtectedRoute>
+                    }
+                />
+
+
+                {/* Invalid URL Handling */}
+
                 <Route
                     path="*"
                     element={<Navigate to="/login" replace />}
                 />
+
             </Routes>
+
         </BrowserRouter>
+
     );
+
 }

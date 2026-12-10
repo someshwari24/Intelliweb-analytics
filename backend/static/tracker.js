@@ -5,7 +5,9 @@
 
     const script = document.currentScript;
 
-    if (!script) return;
+    if (!script) {
+        return;
+    }
 
     const websiteId = script.getAttribute(
         "data-website-id"
@@ -16,46 +18,64 @@
     );
 
     if (!websiteId || !verificationToken) {
-        console.error("IntelliWeb: Missing credentials");
+
+        console.error(
+            "IntelliWeb: Missing tracking configuration"
+        );
+
         return;
     }
 
-    const API_URL =
-        new URL(script.src).origin + "/api/track";
+    // Prevent duplicate tracker initialization
+    const trackerKey = "__intelliweb_" + websiteId;
 
-    // Prevent duplicate initialization
-    window.__intelliweb = window.__intelliweb || {};
+    if (window[trackerKey]) {
+        return;
+    }
 
-    if (window.__intelliweb[websiteId]) return;
+    window[trackerKey] = true;
 
-    window.__intelliweb[websiteId] = true;
+    // Automatically identify backend URL
+    const backendUrl = new URL(script.src).origin;
+
+    const TRACKING_URL = backendUrl + "/api/track";
+
+    const SESSION_TIMEOUT = 30 * 60 * 1000;
 
     // Generate unique ID
     function generateId() {
 
-        if (typeof crypto.randomUUID === "function") {
+        if (
+            window.crypto &&
+            typeof crypto.randomUUID === "function"
+        ) {
             return crypto.randomUUID();
         }
 
         return Date.now().toString(36) +
-            Math.random().toString(36).slice(2);
+            Math.random().toString(36).substring(2);
     }
 
-    // Get or create an ID
-    function getId(storageType, key) {
+    // Visitor identification
+    function getVisitorId() {
+
+        const key = "intelliweb_visitor_" + websiteId;
 
         try {
 
-            const storage = window[storageType];
+            let visitorId = localStorage.getItem(key);
 
-            let id = storage.getItem(key);
+            if (!visitorId) {
 
-            if (!id) {
-                id = generateId();
-                storage.setItem(key, id);
+                visitorId = generateId();
+
+                localStorage.setItem(
+                    key,
+                    visitorId
+                );
             }
 
-            return id;
+            return visitorId;
 
         } catch (error) {
 
@@ -63,79 +83,68 @@
         }
     }
 
-    // Visitor identification
-    const visitorId = getId(
-        "localStorage",
-        "intelliweb_visitor_" + websiteId
-    );
-
     // Session identification
-    const sessionId = getId(
-        "sessionStorage",
-        "intelliweb_session_" + websiteId
-    );
+    function getSessionId() {
 
-    // Browser detection
-    function getBrowser() {
-
-        const ua = navigator.userAgent;
-
-        if (/Edg|EdgiOS|EdgA/i.test(ua))
-            return "Edge";
-
-        if (/OPR|Opera/i.test(ua))
-            return "Opera";
-
-        if (/Firefox|FxiOS/i.test(ua))
-            return "Firefox";
-
-        if (/Chrome|CriOS/i.test(ua))
-            return "Chrome";
-
-        if (/Safari/i.test(ua))
-            return "Safari";
-
-        return "Other";
-    }
-
-    // Device detection
-    function getDevice() {
-
-        const ua = navigator.userAgent;
-
-        if (/iPad|Tablet/i.test(ua) ||
-            (/Android/i.test(ua) &&
-             !/Mobile/i.test(ua))) {
-
-            return "Tablet";
-        }
-
-        if (/Mobile|Android|iPhone/i.test(ua)) {
-            return "Mobile";
-        }
-
-        return "Desktop";
-    }
-
-    // Traffic source
-    function getReferrer() {
+        const key = "intelliweb_session_" + websiteId;
 
         try {
 
-            return document.referrer
-                ? new URL(document.referrer).origin
-                : "Direct";
+            const now = Date.now();
+
+            let session = JSON.parse(
+                sessionStorage.getItem(key) || "null"
+            );
+
+            if (
+                !session ||
+                now - session.lastActivity > SESSION_TIMEOUT
+            ) {
+
+                session = {
+                    id: generateId(),
+                    lastActivity: now
+                };
+
+            } else {
+
+                session.lastActivity = now;
+            }
+
+            sessionStorage.setItem(
+                key,
+                JSON.stringify(session)
+            );
+
+            return session.id;
 
         } catch (error) {
 
-            return "Direct";
+            return generateId();
         }
     }
 
-    // Send page view to backend
+    const visitorId = getVisitorId();
+
+    // Remove query parameters and fragments
+    function cleanUrl(value) {
+
+        try {
+
+            const url = new URL(value);
+
+            return url.origin + url.pathname;
+
+        } catch (error) {
+
+            return "";
+        }
+    }
+
+    // Send tracking data
     async function trackPageView() {
 
-        const data = {
+        const trafficData = {
 
             websiteId: websiteId,
 
@@ -143,94 +152,119 @@
 
             visitorId: visitorId,
 
-            sessionId: sessionId,
+            sessionId: getSessionId(),
 
-            page: window.location.pathname,
+            pageUrl: cleanUrl(window.location.href),
 
-            referrer: getReferrer(),
+            pageTitle: document.title,
 
-            browser: getBrowser(),
-
-            device: getDevice(),
-
-            screenWidth: window.screen.width,
-
-            screenHeight: window.screen.height,
+            referrer: cleanUrl(document.referrer),
 
             eventType: "pageview"
         };
 
         try {
 
-            const response = await fetch(API_URL, {
+            const response = await fetch(
+                TRACKING_URL,
+                {
+                    method: "POST",
 
-                method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
 
-                headers: {
-                    "Content-Type": "application/json"
-                },
+                    body: JSON.stringify(trafficData),
 
-                body: JSON.stringify(data),
+                    credentials: "omit",
 
-                keepalive: true
-            });
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(result.message);
-            }
-
-            console.log(
-                "IntelliWeb: Page view recorded"
+                    keepalive: true
+                }
             );
+
+            if (response.ok) {
+
+                console.log(
+                    "IntelliWeb: Page view recorded"
+                );
+
+            } else {
+
+                const result = await response.json();
+
+                console.error(
+                    "IntelliWeb:",
+                    result.message
+                );
+            }
 
         } catch (error) {
 
             console.error(
-                "IntelliWeb tracking error:",
-                error.message
+                "IntelliWeb tracking failed:",
+                error
             );
         }
     }
 
     // Track initial page load
-    trackPageView();
+    if (document.readyState === "loading") {
 
-    // Track navigation in React websites
-    let previousPage = window.location.pathname;
+        document.addEventListener(
+            "DOMContentLoaded",
+            trackPageView,
+            { once: true }
+        );
 
-    function checkPageChange() {
+    } else {
 
-        const currentPage = window.location.pathname;
+        trackPageView();
+    }
 
-        if (currentPage !== previousPage) {
+    // Track React and other SPA navigation
+    let previousUrl = window.location.href;
 
-            previousPage = currentPage;
+    function handleNavigation() {
 
-            trackPageView();
+        if (window.location.href !== previousUrl) {
+
+            previousUrl = window.location.href;
+
+            setTimeout(trackPageView, 0);
         }
     }
 
-    // Detect pushState and replaceState
-    ["pushState", "replaceState"].forEach(function (method) {
+    const originalPushState = history.pushState;
 
-        const original = history[method];
+    history.pushState = function () {
 
-        history[method] = function (...args) {
+        const result = originalPushState.apply(
+            this,
+            arguments
+        );
 
-            const result = original.apply(this, args);
+        handleNavigation();
 
-            checkPageChange();
+        return result;
+    };
 
-            return result;
-        };
-    });
+    const originalReplaceState = history.replaceState;
 
-    // Detect back and forward navigation
+    history.replaceState = function () {
+
+        const result = originalReplaceState.apply(
+            this,
+            arguments
+        );
+
+        handleNavigation();
+
+        return result;
+    };
+
     window.addEventListener(
         "popstate",
-        checkPageChange
+        handleNavigation
     );
 
 })();

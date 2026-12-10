@@ -17,31 +17,54 @@ export function Websites() {
     const [message, setMessage] = useState("");
     const [loading, setLoading] = useState(false);
 
+    const [listLoading, setListLoading] = useState(true);
+    const [listError, setListError] = useState("");
+
     // Retrieve registered websites
     const loadWebsites = async () => {
 
         try {
 
+            setListLoading(true);
+            setListError("");
+
             const response = await api.get("/websites");
 
-            if (Array.isArray(response.data)) {
-                setWebsites(response.data);
-            } else {
-                setMessage("Invalid website list received");
+            // Support both old and new API response formats
+            const websiteData = Array.isArray(response.data)
+                ? response.data
+                : response.data?.websites;
+
+            if (!Array.isArray(websiteData)) {
+
+                throw new Error(
+                    "Invalid website list received"
+                );
+
             }
+
+            setWebsites(websiteData);
 
         } catch (error) {
 
-            setMessage(
+            setListError(
                 error.response?.data?.message ||
+                error.message ||
                 "Unable to load websites"
             );
+
+        } finally {
+
+            setListLoading(false);
 
         }
     };
 
+    // Load websites when page opens
     useEffect(() => {
+
         loadWebsites();
+
     }, []);
 
     // Register website
@@ -63,7 +86,10 @@ export function Websites() {
                 }
             );
 
-            setMessage(response.data.message);
+            setMessage(
+                response.data.message ||
+                "Website registered successfully"
+            );
 
             setWebsiteName("");
             setWebsiteUrl("");
@@ -88,6 +114,13 @@ export function Websites() {
     // Generate tracking script
     const trackingCode = (website) => {
 
+        // Use backend-generated tracking script if available
+        if (website.trackingScript) {
+
+            return website.trackingScript;
+
+        }
+
         return `<script src="${API}/tracker.js" data-website-id="${website._id}" data-verification-token="${website.verificationToken}"></script>`;
 
     };
@@ -101,11 +134,15 @@ export function Websites() {
                 trackingCode(website)
             );
 
-            setMessage("Tracking code copied successfully");
+            setMessage(
+                "Tracking code copied successfully"
+            );
 
         } catch {
 
-            setMessage("Unable to copy tracking code");
+            setMessage(
+                "Unable to copy tracking code"
+            );
 
         }
     };
@@ -122,7 +159,10 @@ export function Websites() {
                 `/websites/${websiteId}/verify`
             );
 
-            setMessage(response.data.message);
+            setMessage(
+                response.data.message ||
+                "Website verified successfully"
+            );
 
             await loadWebsites();
 
@@ -148,7 +188,9 @@ export function Websites() {
         );
 
         if (!confirmed) {
+
             return;
+
         }
 
         setLoading(true);
@@ -160,7 +202,10 @@ export function Websites() {
                 `/websites/${websiteId}`
             );
 
-            setMessage(response.data.message);
+            setMessage(
+                response.data.message ||
+                "Website deleted successfully"
+            );
 
             await loadWebsites();
 
@@ -182,6 +227,8 @@ export function Websites() {
 
         <div className="website-container">
 
+            {/* Page Header */}
+
             <div className="website-header">
 
                 <h1>Manage Websites</h1>
@@ -195,11 +242,17 @@ export function Websites() {
 
             </div>
 
+            {/* Operation Message */}
+
             {message && (
+
                 <div className="website-message">
                     {message}
                 </div>
+
             )}
+
+            {/* Website Registration Form */}
 
             <form
                 className="website-form"
@@ -240,41 +293,93 @@ export function Websites() {
                         setCategory(e.target.value)
                     }
                 >
+
                     <option>Other</option>
                     <option>E-Commerce</option>
                     <option>Education</option>
                     <option>Business</option>
                     <option>Blog</option>
                     <option>Portfolio</option>
+
                 </select>
 
                 <button
                     type="submit"
                     disabled={loading}
                 >
+
                     {loading
                         ? "Please wait..."
                         : "Register Website"}
+
                 </button>
 
             </form>
 
-            <h2>Registered Websites ({websites.length})</h2>
+            {/* Registered Websites */}
 
-            {websites.length === 0 && (
-                <p>No websites registered yet.</p>
+            <h2>
+                Registered Websites (
+                {listLoading || listError
+                    ? "--"
+                    : websites.length})
+            </h2>
+
+            {/* Loading Message */}
+
+            {listLoading && (
+
+                <p>Loading registered websites...</p>
+
             )}
 
-            {websites.map((website) => (
+            {/* Website List Error */}
+
+            {listError && (
+
+                <div className="website-message">
+
+                    <p>{listError}</p>
+
+                    <button
+                        type="button"
+                        onClick={loadWebsites}
+                        disabled={listLoading}
+                    >
+                        Retry
+                    </button>
+
+                </div>
+
+            )}
+
+            {/* Empty Website List */}
+
+            {!listLoading &&
+                !listError &&
+                websites.length === 0 && (
+
+                <p>No websites registered yet.</p>
+
+            )}
+
+            {/* Display Registered Websites */}
+
+            {!listLoading &&
+                !listError &&
+                websites.map((website) => (
 
                 <div
                     className="website-card"
                     key={website._id}
                 >
 
-                    <h3>{website.websiteName}</h3>
+                    <h3>
+                        {website.websiteName}
+                    </h3>
 
                     <p>
+
                         <strong>URL: </strong>
 
                         <a
@@ -282,19 +387,30 @@ export function Websites() {
                             target="_blank"
                             rel="noopener noreferrer"
                         >
+
                             {website.websiteUrl}
+
                         </a>
+
                     </p>
 
                     <p>
+
                         <strong>Category: </strong>
+
                         {website.category}
+
                     </p>
 
                     <p>
+
                         <strong>Website ID: </strong>
+
                         {website._id}
+
                     </p>
+
+                    {/* Verification Status */}
 
                     <span
                         className={
@@ -303,23 +419,33 @@ export function Websites() {
                                 : "pending"
                         }
                     >
+
                         {website.isVerified
                             ? "Verified"
                             : "Pending Verification"}
+
                     </span>
+
+                    {/* Verification Date */}
 
                     {website.isVerified &&
                         website.verifiedAt && (
 
                         <p>
-                            <strong>Verified At: </strong>
+
+                            <strong>
+                                Verified At:
+                            </strong>{" "}
 
                             {new Date(
                                 website.verifiedAt
                             ).toLocaleString()}
+
                         </p>
 
                     )}
+
+                    {/* Tracking Script */}
 
                     <div className="verification-section">
 
@@ -336,10 +462,16 @@ export function Websites() {
 
                         <button
                             type="button"
-                            onClick={() => copyCode(website)}
+                            onClick={() =>
+                                copyCode(website)
+                            }
                         >
+
                             Copy Tracking Code
+
                         </button>
+
+                        {/* Verify Website */}
 
                         {!website.isVerified && (
 
@@ -347,15 +479,30 @@ export function Websites() {
                                 type="button"
                                 disabled={loading}
                                 onClick={() =>
-                                    verifyWebsite(website._id)
+                                    verifyWebsite(
+                                        website._id
+                                    )
                                 }
                             >
+
                                 Verify Website
+
                             </button>
 
                         )}
 
                     </div>
+                    {website.isVerified && (
+    <Link
+        to={`/analytics?websiteId=${website._id}`}
+        className="btn btn-success me-2"
+    >
+        View Analytics
+    </Link>
+)}
+
+                    {/* Delete Website */}
+                          
 
                     <button
                         type="button"
@@ -365,7 +512,9 @@ export function Websites() {
                             deleteWebsite(website._id)
                         }
                     >
+
                         Delete Website
+
                     </button>
 
                 </div>

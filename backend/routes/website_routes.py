@@ -1,3 +1,8 @@
+
+import os
+import secrets
+import requests
+
 from flask import (
     Blueprint,
     request,
@@ -5,191 +10,164 @@ from flask import (
     current_app
 )
 
+from bson import ObjectId
+from datetime import datetime, timezone
+from bs4 import BeautifulSoup
+from urllib.parse import urlparse, urljoin
+from pymongo.errors import DuplicateKeyError
+
+from database import websites, traffic
 from routes.auth import token_required
 
-from bson import ObjectId
-from pymongo.errors import DuplicateKeyError
-from datetime import datetime, timezone
-from urllib.parse import urlsplit
-from bs4 import BeautifulSoup
-from flask import send_from_directory
 
-import secrets
-import socket
-import ipaddress
-import urllib3
-import certifi
-import os
+website_bp = Blueprint("website", __name__)
 
 
-# Validate website URL
-def validate_url(url):
+# ==========================================
+# HELPER: GET BACKEND URL
+# ==========================================
 
-    parsed = urlsplit(url)
+def get_backend_url():
 
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username
-        or parsed.password
-        or parsed.port not in (None, 443)
-        or parsed.fragment
-    ):
-        raise ValueError(
-            "Enter a valid HTTPS website URL"
-        )
-
-    return parsed
-
-
-# Fetch website HTML safely
-def fetch_website(url):
-
-    parsed = validate_url(url)
-    host = parsed.hostname
-
-    addresses = socket.getaddrinfo(
-        host,
-        443,
-        type=socket.SOCK_STREAM
-    )
-
-    ips = {
-        address[4][0]
-        for address in addresses
-    }
-
-    # Prevent access to private and local IP addresses
-    if not ips or any(
-        not ipaddress.ip_address(ip).is_global
-        or ipaddress.ip_address(ip).is_multicast
-        for ip in ips
-    ):
-        raise ValueError(
-            "Only public websites are allowed"
-        )
-
-    ip = sorted(ips)[0]
-
-    pool = urllib3.HTTPSConnectionPool(
-        ip,
-        port=443,
-        server_hostname=host,
-        assert_hostname=host,
-        cert_reqs="CERT_REQUIRED",
-        ca_certs=certifi.where()
-    )
-
-    path = parsed.path or "/"
-
-    if parsed.query:
-        path += "?" + parsed.query
-
-    response = None
-
-    try:
-
-        response = pool.request(
-            "GET",
-            path,
-            headers={
-                "Host": host,
-                "Accept-Encoding": "identity"
-            },
-            timeout=urllib3.Timeout(
-                connect=5,
-                read=5
-            ),
-            redirect=False,
-            retries=False,
-            preload_content=False
-        )
-
-        if response.status != 200:
-
-            raise ValueError(
-                "Website must return HTTP 200 "
-                "without redirects"
-            )
-
-        html = response.read(
-            2000001,
-            decode_content=False
-        )
-
-        if len(html) > 2000000:
-
-            raise ValueError(
-                "Website HTML is too large"
-            )
-
-        return html
-
-    finally:
-
-        if response is not None:
-            response.close()
-
-        pool.close()
-
-
-# Initialize website routes
-def init_website_routes(db):
-
-    website_bp = Blueprint(
-        "websites",
-        __name__
-    )
-
-    websites = db["websites"]
-
-    backend_url = os.getenv(
+    return os.getenv(
         "BACKEND_URL",
         "http://localhost:5000"
     ).rstrip("/")
 
-    # Prevent duplicate website registration
-    websites.create_index(
-        [
-            ("userId", 1),
-            ("websiteUrl", 1)
-        ],
-        unique=True
+
+# ==========================================
+# HELPER: VALIDATE WEBSITE URL
+# ==========================================
+
+def normalize_url(url):
+
+    url = url.strip()
+
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    return url.rstrip("/")
+
+
+def is_valid_url(url):
+
+    try:
+
+        parsed = urlparse(url)
+
+        return (
+            parsed.scheme in ["http", "https"]
+            and bool(parsed.hostname)
+            and not parsed.username
+            and not parsed.password
+            and not parsed.fragment
+        )
+
+    except ValueError:
+
+        return False
+
+
+# ==========================================
+# HELPER: GENERATE TRACKING SCRIPT
+# ==========================================
+
+def generate_tracking_script(website_id, token):
+
+    backend_url = get_backend_url()
+
+    return (
+        f'<script src="{backend_url}/tracker.js" '
+        f'data-website-id="{website_id}" '
+        f'data-verification-token="{token}" '
+        f'defer></script>'
     )
 
 
-    # Convert MongoDB document to JSON
-    def serialize(website):
+# ==========================================
+# HELPER: SERIALIZE WEBSITE DOCUMENT
+# ==========================================
 
-        website = dict(website)
+def serialize_website(website):
 
-        website["_id"] = str(website["_id"])
+    website_id = str(website["_id"])
 
-        for field in ["createdAt", "verifiedAt"]:
+    token = website.get("verificationToken", "")
 
-            value = website.get(field)
+    created_at = website.get("createdAt")
+    verified_at = website.get("verifiedAt")
 
-            if isinstance(value, datetime):
+    return {
 
-                if value.tzinfo is None:
-                    value = value.replace(
-                        tzinfo=timezone.utc
-                    )
+        "_id": website_id,
 
-                website[field] = value.isoformat()
+        "userId": str(website.get("userId", "")),
 
-        return website
+        "websiteName": website.get("websiteName", ""),
+
+        "websiteUrl": website.get("websiteUrl", ""),
+
+        "category": website.get("category", ""),
+
+        "verificationToken": token,
+
+        "isVerified": website.get("isVerified", False),
+
+        "createdAt": (
+            created_at.isoformat()
+            if isinstance(created_at, datetime)
+            else created_at
+        ),
+
+        "verifiedAt": (
+            verified_at.isoformat()
+            if isinstance(verified_at, datetime)
+            else verified_at
+        ),
+
+        "trackingScript": generate_tracking_script(
+            website_id,
+            token
+        )
+    }
 
 
-    # API 1: Register Website
-    @website_bp.route(
-        "/api/websites/register",
-        methods=["POST"]
-    )
-    @token_required
-    def register_website(current_user):
+# ==========================================
+# HELPER: FIND OWNED WEBSITE
+# ==========================================
 
-        user_id = str(current_user["_id"])
+def find_owned_website(current_user, website_id):
+
+    if not ObjectId.is_valid(website_id):
+        return None
+
+    user_id = str(current_user["_id"])
+
+    return websites.find_one({
+
+        "_id": ObjectId(website_id),
+
+        "userId": {
+            "$in": [
+                user_id,
+                ObjectId(user_id)
+            ]
+        }
+    })
+
+
+# ==========================================
+# 1. REGISTER WEBSITE
+# ==========================================
+
+@website_bp.route(
+    "/api/websites/register",
+    methods=["POST"]
+)
+@token_required
+def register_website(current_user):
+
+    try:
 
         data = request.get_json(silent=True)
 
@@ -199,150 +177,202 @@ def init_website_routes(db):
                 "message": "Invalid request data"
             }), 400
 
-        name = data.get("websiteName", "")
-        url = data.get("websiteUrl", "")
-        category = data.get("category", "Other")
+        website_name = data.get("websiteName", "")
+        website_url = data.get("websiteUrl", "")
+        category = data.get("category", "")
 
         if not all(
             isinstance(value, str)
-            for value in (name, url, category)
+            for value in [
+                website_name,
+                website_url,
+                category
+            ]
         ):
 
             return jsonify({
-                "message": "Invalid input"
+                "message": "Invalid field values"
             }), 400
 
-        name = name.strip()
-        url = url.strip()
+        website_name = website_name.strip()
+        website_url = website_url.strip()
         category = category.strip()
 
-        # Required fields
-        if not name or not url:
+        if not website_name or not website_url or not category:
 
             return jsonify({
-                "message": "Name and URL are required"
+                "message": "All fields are required"
             }), 400
 
-        # Input length validation
-        if len(name) > 100 or len(url) > 2048:
+        if (
+            len(website_name) > 200
+            or len(website_url) > 2048
+            or len(category) > 100
+        ):
 
             return jsonify({
-                "message": "Input is too long"
+                "message": "Field length exceeded"
             }), 400
 
-        # Validate category
-        allowed_categories = [
-            "Other",
-            "E-Commerce",
-            "Education",
-            "Business",
-            "Blog",
-            "Portfolio"
-        ]
+        website_url = normalize_url(website_url)
 
-        if category not in allowed_categories:
+        if not is_valid_url(website_url):
 
             return jsonify({
-                "message": "Invalid category"
+                "message": "Invalid website URL"
             }), 400
 
-        # Validate website URL
-        try:
-
-            validate_url(url)
-
-        except ValueError as e:
-
-            return jsonify({
-                "message": str(e)
-            }), 400
+        user_id = str(current_user["_id"])
 
         # Check duplicate website
-        existing = websites.find_one({
-            "userId": user_id,
-            "websiteUrl": url
+        existing_website = websites.find_one({
+
+            "userId": {
+                "$in": [
+                    user_id,
+                    ObjectId(user_id)
+                ]
+            },
+
+            "websiteUrl": website_url
         })
 
-        if existing:
+        if existing_website:
 
             return jsonify({
                 "message": "Website already registered"
             }), 409
 
-        # Generate unique verification token
-        token = secrets.token_urlsafe(32)
+        # Generate verification token
+        verification_token = secrets.token_hex(24)
 
-        # Create website document
-        website = {
+        website_data = {
+
             "userId": user_id,
-            "websiteName": name,
-            "websiteUrl": url,
+
+            "websiteName": website_name,
+
+            "websiteUrl": website_url,
+
             "category": category,
-            "verificationToken": token,
+
+            "verificationToken": verification_token,
+
             "isVerified": False,
+
             "createdAt": datetime.now(timezone.utc),
+
             "verifiedAt": None
         }
 
-        try:
+        result = websites.insert_one(website_data)
 
-            result = websites.insert_one(website)
-
-        except DuplicateKeyError:
-
-            return jsonify({
-                "message": "Website already registered"
-            }), 409
+        website_data["_id"] = result.inserted_id
 
         return jsonify({
+
             "message": "Website registered successfully",
-            "websiteId": str(result.inserted_id),
-            "verificationToken": token
+
+            "website": serialize_website(website_data)
+
         }), 201
 
+    except DuplicateKeyError:
 
-    # API 2: Get Registered Websites
-    @website_bp.route(
-        "/api/websites",
-        methods=["GET"]
-    )
-    @token_required
-    def get_websites(current_user):
+        return jsonify({
+            "message": "Website already registered"
+        }), 409
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Website registration failed"
+        )
+
+        return jsonify({
+            "message": "Website registration failed"
+        }), 500
+
+
+# ==========================================
+# 2. GET ALL REGISTERED WEBSITES
+# ==========================================
+
+@website_bp.route(
+    "/api/websites",
+    methods=["GET"]
+)
+@token_required
+def get_websites(current_user):
+
+    try:
 
         user_id = str(current_user["_id"])
 
-        result = websites.find({
-            "userId": user_id
+        website_list = websites.find({
+
+            "userId": {
+                "$in": [
+                    user_id,
+                    ObjectId(user_id)
+                ]
+            }
+
         }).sort("createdAt", -1)
 
-        return jsonify([
-            serialize(website)
-            for website in result
-        ]), 200
+        result = [
+
+            serialize_website(website)
+
+            for website in website_list
+        ]
+
+        return jsonify({
+
+            "websites": result,
+
+            "totalWebsites": len(result),
+
+            "verifiedWebsites": sum(
+                1 for website in result
+                if website["isVerified"]
+            ),
+
+            "unverifiedWebsites": sum(
+                1 for website in result
+                if not website["isVerified"]
+            )
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to retrieve websites"
+        )
+
+        return jsonify({
+            "message": "Failed to retrieve websites"
+        }), 500
 
 
-    # API 3: Verify Website Ownership
-    @website_bp.route(
-        "/api/websites/<website_id>/verify",
-        methods=["POST"]
-    )
-    @token_required
-    def verify_website(current_user, website_id):
+# ==========================================
+# 3. GET SINGLE WEBSITE
+# ==========================================
 
-        user_id = str(current_user["_id"])
+@website_bp.route(
+    "/api/websites/<website_id>",
+    methods=["GET"]
+)
+@token_required
+def get_website(current_user, website_id):
 
-        # Validate website ID
-        if not ObjectId.is_valid(website_id):
+    try:
 
-            return jsonify({
-                "message": "Invalid website ID"
-            }), 400
-
-        # Find website belonging to current user
-        website = websites.find_one({
-            "_id": ObjectId(website_id),
-            "userId": user_id
-        })
+        website = find_owned_website(
+            current_user,
+            website_id
+        )
 
         if not website:
 
@@ -350,125 +380,330 @@ def init_website_routes(db):
                 "message": "Website not found"
             }), 404
 
-        # Fetch and verify website HTML
+        return jsonify({
+
+            "website": serialize_website(website)
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to retrieve website"
+        )
+
+        return jsonify({
+            "message": "Failed to retrieve website"
+        }), 500
+
+
+# ==========================================
+# 4. VERIFY WEBSITE
+# ==========================================
+
+@website_bp.route(
+    "/api/websites/<website_id>/verify",
+    methods=["POST"]
+)
+@token_required
+def verify_website(current_user, website_id):
+
+    try:
+
+        website = find_owned_website(
+            current_user,
+            website_id
+        )
+
+        if not website:
+
+            return jsonify({
+                "message": "Website not found"
+            }), 404
+
+        website_url = website["websiteUrl"]
+
+        verification_token = website["verificationToken"]
+
+        # Local development only.
+        # Do not enable unrestricted server-side
+        # URL fetching in production.
+        if os.getenv("FLASK_DEBUG") != "1":
+
+            return jsonify({
+                "message": (
+                    "URL verification requires a secure "
+                    "production URL-fetching service"
+                )
+            }), 503
+
+        # Fetch website HTML
         try:
 
-            html = fetch_website(
-                website["websiteUrl"]
-            )
+            response = requests.get(
 
-            soup = BeautifulSoup(
-                html,
-                "html.parser"
-            )
+                website_url,
 
-            script = soup.find(
-                "script",
-                attrs={
-                    "src": f"{backend_url}/tracker.js",
+                timeout=10,
 
-                    "data-website-id":
-                        str(website["_id"]),
+                allow_redirects=False,
 
-                    "data-verification-token":
-                        website["verificationToken"]
+                headers={
+                    "User-Agent": "IntelliWeb-Verification"
                 }
             )
 
-            if script is None:
-
-                return jsonify({
-                    "message":
-                        "Verification script not found. "
-                        "Install the script and try again."
-                }), 400
-
-        except ValueError as e:
+        except requests.RequestException:
 
             return jsonify({
-                "message": str(e)
+                "message": "Unable to access website"
             }), 400
 
-        except Exception:
+        if response.status_code != 200:
 
-            current_app.logger.exception(
-                "Website verification failed"
+            return jsonify({
+
+                "message": "Unable to access website",
+
+                "statusCode": response.status_code
+
+            }), 400
+
+        # Parse website HTML
+        soup = BeautifulSoup(
+            response.text,
+            "html.parser"
+        )
+
+        scripts = soup.find_all("script")
+
+        expected_src = (
+            get_backend_url() + "/tracker.js"
+        )
+
+        verified = False
+
+        # Check tracking script
+        for script in scripts:
+
+            script_src = script.get("src", "")
+
+            script_website_id = script.get(
+                "data-website-id", ""
             )
 
+            script_token = script.get(
+                "data-verification-token", ""
+            )
+
+            absolute_src = urljoin(
+                website_url,
+                script_src
+            )
+
+            if (
+
+                absolute_src == expected_src
+
+                and script_website_id == website_id
+
+                and script_token == verification_token
+
+            ):
+
+                verified = True
+
+                break
+
+        if not verified:
+
             return jsonify({
-                "message":
-                    "Unable to access website. "
-                    "Check the URL and try again."
+
+                "message": (
+                    "Tracking script not found. "
+                    "Install the script and try again."
+                ),
+
+                "isVerified": False
+
             }), 400
 
+        verified_at = datetime.now(timezone.utc)
+
         # Update verification status
-        result = websites.update_one(
-            {
-                "_id": ObjectId(website_id),
-                "userId": user_id
-            },
+        websites.update_one(
+
+            {"_id": ObjectId(website_id)},
+
             {
                 "$set": {
+
                     "isVerified": True,
-                    "verifiedAt":
-                        datetime.now(timezone.utc)
+
+                    "verifiedAt": verified_at
                 }
             }
         )
 
-        if result.matched_count == 0:
+        updated_website = websites.find_one({
 
-            return jsonify({
-                "message": "Website not found"
-            }), 404
-
-        return jsonify({
-            "message": "Website verified successfully"
-        }), 200
-
-
-    # API 4: Delete Website
-    @website_bp.route(
-        "/api/websites/<website_id>",
-        methods=["DELETE"]
-    )
-    @token_required
-    def delete_website(current_user, website_id):
-
-        user_id = str(current_user["_id"])
-
-        if not ObjectId.is_valid(website_id):
-
-            return jsonify({
-                "message": "Invalid website ID"
-            }), 400
-
-        result = websites.delete_one({
-            "_id": ObjectId(website_id),
-            "userId": user_id
+            "_id": ObjectId(website_id)
         })
 
-        if result.deleted_count == 0:
+        return jsonify({
+
+            "message": "Website verified successfully",
+
+            "isVerified": True,
+
+            "website": serialize_website(
+                updated_website
+            )
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Website verification failed"
+        )
+
+        return jsonify({
+            "message": "Website verification failed"
+        }), 500
+
+
+# ==========================================
+# 5. GET TRACKING SCRIPT
+# ==========================================
+
+@website_bp.route(
+    "/api/websites/<website_id>/script",
+    methods=["GET"]
+)
+@token_required
+def get_tracking_script(current_user, website_id):
+
+    try:
+
+        website = find_owned_website(
+            current_user,
+            website_id
+        )
+
+        if not website:
 
             return jsonify({
                 "message": "Website not found"
             }), 404
 
-        return jsonify({
-            "message": "Website deleted successfully"
-        }), 200
+        tracking_script = generate_tracking_script(
 
+            website_id,
 
-    # API 5: Provide Tracking Script
-    @website_bp.route(
-        "/tracker.js",
-        methods=["GET"]
-    )
-    def tracker():
-        return send_from_directory(
-            current_app.static_folder,
-            "tracker.js",
-            mimetype="application/javascript"
+            website["verificationToken"]
         )
 
-    return website_bp
+        return jsonify({
+
+            "websiteId": website_id,
+
+            "trackingScript": tracking_script
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to generate tracking script"
+        )
+
+        return jsonify({
+            "message": "Failed to generate tracking script"
+        }), 500
+
+
+# ==========================================
+# 6. DELETE WEBSITE AND TRAFFIC
+# ==========================================
+
+@website_bp.route(
+    "/api/websites/<website_id>",
+    methods=["DELETE"]
+)
+@token_required
+def delete_website(current_user, website_id):
+
+    try:
+
+        website = find_owned_website(
+            current_user,
+            website_id
+        )
+
+        if not website:
+
+            return jsonify({
+                "message": "Website not found"
+            }), 404
+
+        # Delete registered website
+        websites.delete_one({
+
+            "_id": ObjectId(website_id)
+        })
+
+        # Delete associated traffic records
+        deleted_traffic = traffic.delete_many({
+
+            "websiteId": {
+                "$in": [
+                    ObjectId(website_id),
+                    website_id
+                ]
+            }
+        })
+
+        return jsonify({
+
+            "message": "Website deleted successfully",
+
+            "deletedTrafficRecords":
+                deleted_traffic.deleted_count
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Website deletion failed"
+        )
+
+        return jsonify({
+            "message": "Website deletion failed"
+        }), 500
+
+
+# ==========================================
+# 7. SERVE JAVASCRIPT TRACKING FILE
+# ==========================================
+
+@website_bp.route(
+    "/tracker.js",
+    methods=["GET"]
+)
+def serve_tracker():
+
+    response = current_app.send_static_file(
+        "tracker.js"
+    )
+
+    response.headers["Content-Type"] = (
+        "application/javascript"
+    )
+
+    response.headers["Cache-Control"] = "no-cache"
+
+    response.headers["Access-Control-Allow-Origin"] = "*"
+
+    return response
