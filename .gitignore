@@ -1,0 +1,53 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+credentials.json
+
+# Python backend
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+instance/
+
+# React frontend
+node_modules/
+dist/
+dist-ssr/
+build/
+.vite/
+*.local
+coverage/
+
+# Backup folders
+frontend backup/
+frontend_backup/
+backend backup/
+backend_backup/
+*.bak
+
+# Logs
+logs/
+*.log
+
+# Editor files
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Compressed files
+*.zip
+*.rar
+*.7z

@@ -1,8 +1,8 @@
 .prediction-container {
     min-height: 100vh;
     padding: 32px;
-    background-color: #f5f7fb;
-    font-family: Arial, sans-serif;
+    background-color: var(--iw-bg);
+    font-family: inherit;
     color: #1e293b;
 }
 
@@ -27,7 +27,7 @@
 }
 
 .prediction-card {
-    background: #ffffff;
+    background: var(--iw-card);
     padding: 25px;
     margin-bottom: 24px;
     border-radius: 14px;
@@ -58,7 +58,7 @@
 .prediction-field label {
     font-size: 14px;
     font-weight: 600;
-    color: #334155;
+    color: var(--iw-text);
 }
 
 .prediction-field select,
@@ -68,7 +68,7 @@
     font-size: 15px;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
-    background-color: #ffffff;
+    background-color: var(--iw-card);
     color: #1e293b;
     outline: none;
 }
@@ -80,7 +80,7 @@
 }
 
 .prediction-field input[readonly] {
-    background-color: #f8fafc;
+    background-color: var(--iw-bg);
 }
 
 .prediction-info {
@@ -106,7 +106,7 @@
 }
 
 .demo-option {
-    background-color: #f8fafc;
+    background-color: var(--iw-bg);
     border: 1px solid #e2e8f0;
     padding: 18px;
     border-radius: 8px;
@@ -118,7 +118,7 @@
     align-items: center;
     gap: 10px;
     font-weight: 600;
-    color: #334155;
+    color: var(--iw-text);
 }
 
 .demo-option input {
@@ -163,7 +163,7 @@
 }
 
 .prediction-metric {
-    background-color: #ffffff;
+    background-color: var(--iw-card);
     padding: 22px;
     border-radius: 12px;
     border: 1px solid #e2e8f0;
@@ -202,7 +202,7 @@
 }
 
 .evaluation-item {
-    background-color: #f8fafc;
+    background-color: var(--iw-bg);
     padding: 20px;
     border-radius: 10px;
     border: 1px solid #e2e8f0;
@@ -247,7 +247,7 @@
 }
 
 .prediction-table tbody tr:nth-child(even) {
-    background-color: #f8fafc;
+    background-color: var(--iw-bg);
 }
 
 .prediction-table tbody tr:hover {

@@ -2,7 +2,7 @@
     max-width: 1000px;
     margin: 30px auto;
     padding: 25px;
-    font-family: Arial, sans-serif;
+    font-family: inherit;
     color: #1e293b;
 }
 
@@ -34,7 +34,7 @@
 
 .website-form,
 .website-card {
-    background: white;
+    background: var(--iw-card);
     border: 1px solid #e2e8f0;
     padding: 25px;
     margin: 20px 0;
@@ -59,7 +59,7 @@
     border: 1px solid #cbd5e1;
     border-radius: 6px;
     font-size: 15px;
-    background: white;
+    background: var(--iw-card);
     color: #1e293b;
     box-sizing: border-box;
 }

@@ -6,6 +6,7 @@ import {
 } from "react-router-dom";
 
 import api from "../api";
+import AuthLayout, { PasswordField } from "../components/AuthLayout";
 
 function Login() {
 
@@ -51,85 +52,12 @@ function Login() {
     }
   }
 
-  return (
-
-    <div className="auth-container">
-
-      <div className="auth-card">
-
-        <h2 className="brand">
-          IntelliWeb Analytics
-        </h2>
-
-        <p className="text-center text-muted">
-          AI-Powered Web Traffic Analysis
-        </p>
-
-        <h4 className="text-center mb-4">
-          Welcome Back
-        </h4>
-
-        {location.state?.message && (
-          <div className="alert alert-success">
-            {location.state.message}
-          </div>
-        )}
-
-        {error && (
-          <div className="alert alert-danger">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-
-          <label className="form-label">
-            Email
-          </label>
-
-          <input
-            type="email"
-            name="email"
-            className="form-control mb-3"
-            placeholder="Enter your email"
-            value={form.email}
-            onChange={handleChange}
-            required
-          />
-
-          <label className="form-label">
-            Password
-          </label>
-
-          <input
-            type="password"
-            name="password"
-            className="form-control mb-4"
-            placeholder="Enter your password"
-            value={form.password}
-            onChange={handleChange}
-            required
-          />
-
-          <button
-            type="submit"
-            className="btn btn-primary w-100"
-            disabled={loading}
-          >
-            {loading ? "Logging in..." : "Login"}
-          </button>
-
-        </form>
-
-        <p className="text-center mt-3 mb-0">
-          Don't have an account?{" "}
-          <Link to="/signup">Sign Up</Link>
-        </p>
-
-      </div>
-
-    </div>
-  );
+  return <AuthLayout signup={false}>
+    {location.state?.message && <div className="iw-message success" role="status">{location.state.message}</div>}
+    {error && <div className="iw-message" role="alert">{error}</div>}
+    <form onSubmit={handleSubmit}><div className="iw-field"><label htmlFor="email">Email address</label><input id="email" name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange} required /></div><PasswordField name="password" label="Password" value={form.password} onChange={handleChange} signup={false}/>
+    <button className="iw-submit" type="submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button></form>
+    <p className="iw-switch">New to IntelliWeb? <Link to="/signup">Create account</Link></p>
+  </AuthLayout>;
 }
-
 export default Login;

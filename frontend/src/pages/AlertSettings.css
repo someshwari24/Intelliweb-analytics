@@ -10,7 +10,7 @@
     --border-color: #e2e8f0;
 
     min-height: 100vh;
-    background: #f5f7fb;
+    background: var(--iw-bg);
     padding: 30px;
     color: var(--text-primary);
 }
@@ -63,7 +63,7 @@
 ========================================== */
 
 .settings-panel {
-    background: #ffffff;
+    background: var(--iw-card);
     border: 1px solid #e2e8f0;
     border-radius: 14px;
     padding: 25px;
@@ -89,7 +89,7 @@
     display: block;
     font-size: 14px;
     font-weight: 600;
-    color: #334155;
+    color: var(--iw-text);
     margin-bottom: 8px;
 }
 
@@ -103,9 +103,9 @@
     min-height: 44px;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
-    color: #334155;
+    color: var(--iw-text);
     font-size: 14px;
-    background-color: #ffffff;
+    background-color: var(--iw-card);
 }
 
 .alert-settings-page .form-select:focus,
@@ -115,7 +115,7 @@
 }
 
 .alert-settings-page .form-control[readonly] {
-    background: #f8fafc;
+    background: var(--iw-bg);
     color: #64748b;
 }
 
@@ -138,7 +138,7 @@
     gap: 12px;
     margin-top: 15px;
     padding: 14px 16px;
-    background: #f8fafc;
+    background: var(--iw-bg);
     border: 1px solid #e2e8f0;
     border-radius: 8px;
 }
@@ -176,7 +176,7 @@
 
 .server-status-card {
     padding: 20px;
-    background: #f8fafc;
+    background: var(--iw-bg);
     border: 1px solid #e2e8f0;
     border-radius: 10px;
 }
@@ -338,7 +338,7 @@
 .settings-field label {
     font-size: 14px;
     font-weight: 600;
-    color: #334155;
+    color: var(--iw-text);
 }
 
 .settings-field small {
@@ -412,7 +412,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 20px;
-    background: #ffffff;
+    background: var(--iw-card);
     border: 1px solid #e2e8f0;
     border-radius: 12px;
     padding: 20px 25px;
@@ -524,7 +524,7 @@
 
 .monitoring-status-box {
     padding: 20px;
-    background: #f8fafc;
+    background: var(--iw-bg);
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     margin-bottom: 20px;
@@ -591,7 +591,7 @@
 }
 
 .monitoring-history-card {
-    background: #f8fafc;
+    background: var(--iw-bg);
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     padding: 20px;
@@ -640,7 +640,7 @@
     gap: 15px;
     min-height: 250px;
     padding: 40px 20px;
-    background: #ffffff;
+    background: var(--iw-card);
     border: 1px solid #e2e8f0;
     border-radius: 14px;
 }
@@ -664,14 +664,14 @@
 
 .settings-empty {
     text-align: center;
-    background: #ffffff;
+    background: var(--iw-card);
     border: 2px dashed #e2e8f0;
     border-radius: 14px;
     padding: 60px 25px;
 }
 
 .settings-empty h3 {
-    color: #334155;
+    color: var(--iw-text);
     font-size: 21px;
     font-weight: 600;
     margin-bottom: 12px;
