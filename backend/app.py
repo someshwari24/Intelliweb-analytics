@@ -105,8 +105,8 @@ app = Flask(
 
 app.config["DEBUG"] = DEBUG_MODE
 
-app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 
 # ==================================================
 # 5. JWT AND COOKIE CONFIGURATION
@@ -391,6 +391,7 @@ def internal_server_error(error):
     }), 500
 
 
+
 # ==================================================
 # 12. AUTOMATED MONITORING SCHEDULER
 # ==================================================
@@ -472,6 +473,8 @@ def log_startup_information():
         logger.warning(
             "React frontend production build not found."
         )
+
+
 
 
 # ==================================================

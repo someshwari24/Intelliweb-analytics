@@ -1,12 +1,33 @@
+/* ==========================================
+   MAIN CONTAINER
+========================================== */
+
 .website-container {
-    max-width: 1000px;
+    max-width: 1100px;
     margin: 30px auto;
     padding: 25px;
     font-family: Arial, sans-serif;
     color: #1e293b;
 }
 
-/* Page Header */
+.website-container h1 {
+    color: #1e3a8a;
+    margin-bottom: 10px;
+}
+
+.website-container h2 {
+    color: #1e3a8a;
+    font-size: 24px;
+    margin-bottom: 15px;
+}
+
+.website-container p {
+    line-height: 1.6;
+}
+
+/* ==========================================
+   PAGE HEADER
+========================================== */
 
 .website-header {
     display: flex;
@@ -14,23 +35,67 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 15px;
-}
-
-.website-container h1 {
-    color: #1e3a8a;
+    margin-bottom: 25px;
 }
 
 .back-link {
     text-decoration: none;
     color: #2563eb;
     font-weight: 600;
+    padding: 10px 16px;
+    border: 1px solid #2563eb;
+    border-radius: 6px;
+    transition: 0.2s ease;
 }
 
 .back-link:hover {
-    text-decoration: underline;
+    background: #2563eb;
+    color: white;
 }
 
-/* Website Registration Form and Cards */
+/* ==========================================
+   REGISTRATION WORKFLOW
+========================================== */
+
+.registration-steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin: 25px 0;
+}
+
+.registration-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 12px;
+    padding: 20px 12px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    color: #1e40af;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.registration-step span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #2563eb;
+    color: white;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+/* ==========================================
+   WEBSITE REGISTRATION FORM
+========================================== */
 
 .website-form,
 .website-card {
@@ -48,8 +113,18 @@
     gap: 12px;
 }
 
+.website-form h2 {
+    margin: 0;
+}
+
+.website-form p {
+    color: #64748b;
+    margin: 0 0 10px;
+}
+
 .website-form label {
     font-weight: 600;
+    color: #334155;
 }
 
 .website-form input,
@@ -62,15 +137,23 @@
     background: white;
     color: #1e293b;
     box-sizing: border-box;
+    transition: border-color 0.2s ease;
+}
+
+.website-form input::placeholder {
+    color: #94a3b8;
 }
 
 .website-form input:focus,
 .website-form select:focus {
     outline: 2px solid #2563eb;
     outline-offset: 1px;
+    border-color: #2563eb;
 }
 
-/* Buttons */
+/* ==========================================
+   COMMON BUTTONS
+========================================== */
 
 .website-container button {
     background: #2563eb;
@@ -80,6 +163,8 @@
     border-radius: 6px;
     cursor: pointer;
     margin: 5px 10px 5px 0;
+    font-size: 14px;
+    font-weight: 600;
     transition: background 0.2s ease;
 }
 
@@ -92,21 +177,113 @@
     cursor: not-allowed;
 }
 
-/* Website Cards */
+.website-container button:focus-visible,
+.website-container a:focus-visible,
+.tracking-details summary:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 3px;
+}
+
+/* ==========================================
+   GENERATE TRACKING CODE BUTTON
+========================================== */
+
+.website-container .generate-btn {
+    width: 100%;
+    margin: 10px 0 0;
+    padding: 14px;
+    background: #2563eb;
+    font-size: 16px;
+}
+
+.website-container .generate-btn:hover {
+    background: #1d4ed8;
+}
+
+/* ==========================================
+   RESPONSE MESSAGES
+========================================== */
+
+.website-message {
+    background: #eff6ff;
+    padding: 15px 18px;
+    margin: 20px 0;
+    border-radius: 8px;
+    color: #1e40af;
+    border-left: 4px solid #2563eb;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+}
+
+.website-message.success {
+    background: #f0fdf4;
+    color: #166534;
+    border-left: 4px solid #16a34a;
+}
+
+.website-message.error {
+    background: #fef2f2;
+    color: #991b1b;
+    border-left: 4px solid #dc2626;
+}
+
+.website-message p {
+    margin: 0 0 10px;
+}
+
+/* ==========================================
+   PENDING VERIFICATION SECTION
+========================================== */
+
+.pending-section {
+    margin: 35px 0;
+}
+
+.pending-section > h2 {
+    color: #92400e;
+}
+
+.pending-section > p {
+    color: #64748b;
+}
+
+.pending-card {
+    border: 1px solid #fcd34d;
+    border-left: 5px solid #f59e0b;
+    background: #fffefa;
+}
+
+.pending-card h3 {
+    color: #92400e;
+}
+
+/* ==========================================
+   WEBSITE CARDS
+========================================== */
 
 .website-card h3 {
     color: #1e3a8a;
+    margin: 0 0 15px;
+    font-size: 21px;
 }
 
 .website-card p {
     overflow-wrap: anywhere;
+    margin: 10px 0;
 }
 
 .website-card a {
     color: #2563eb;
+    text-decoration: none;
 }
 
-/* Verification Status */
+.website-card a:hover {
+    text-decoration: underline;
+}
+
+/* ==========================================
+   VERIFICATION STATUS
+========================================== */
 
 .website-container .verified {
     display: inline-block;
@@ -114,7 +291,9 @@
     color: #166534;
     padding: 7px 12px;
     border-radius: 20px;
+    font-size: 13px;
     font-weight: 600;
+    margin: 8px 0;
 }
 
 .website-container .pending {
@@ -123,47 +302,252 @@
     color: #92400e;
     padding: 7px 12px;
     border-radius: 20px;
+    font-size: 13px;
     font-weight: 600;
+    margin: 8px 0;
 }
 
-/* Website Tracking Code */
+/* ==========================================
+   TRACKING CODE SECTION
+========================================== */
 
 .verification-section {
     margin-top: 25px;
+    padding: 20px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.verification-section h4 {
+    color: #1e3a8a;
+    font-size: 17px;
+    margin: 0 0 12px;
 }
 
 .verification-section pre {
     background: #0f172a;
     color: #e2e8f0;
-    padding: 18px;
+    padding: 20px;
     border-radius: 8px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    overflow-x: auto;
+    font-size: 14px;
+    font-family: Consolas, monospace;
+    line-height: 1.7;
+    margin: 15px 0;
+    user-select: all;
+}
+
+/* ==========================================
+   COPY TRACKING CODE BUTTON
+========================================== */
+
+.website-container .copy-btn {
+    background: #475569;
+    color: white;
+}
+
+.website-container .copy-btn:hover {
+    background: #334155;
+}
+
+/* ==========================================
+   INSTALLATION INSTRUCTIONS
+========================================== */
+
+.installation-guide {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    padding: 20px;
+    margin: 20px 0;
+}
+
+.installation-guide h4 {
+    color: #1e40af;
+    margin: 0 0 12px;
+}
+
+.installation-guide ol {
+    margin: 0;
+    padding-left: 22px;
+}
+
+.installation-guide li {
+    color: #334155;
+    padding: 5px 0;
+    line-height: 1.6;
     font-size: 14px;
 }
 
-/* Delete Button */
+/* ==========================================
+   VERIFY WEBSITE BUTTON
+========================================== */
+
+.website-container .verify-btn {
+    background: #16a34a;
+    color: white;
+    padding: 12px 22px;
+}
+
+.website-container .verify-btn:hover {
+    background: #15803d;
+}
+
+/* ==========================================
+   VERIFIED WEBSITES SECTION
+========================================== */
+
+.registered-section {
+    margin-top: 40px;
+}
+
+.registered-section > h2 {
+    color: #1e3a8a;
+}
+
+.registered-section > p {
+    color: #64748b;
+}
+
+.verified-card {
+    border-left: 5px solid #16a34a;
+}
+
+.verified-card h3 {
+    color: #1e3a8a;
+}
+
+/* ==========================================
+   EMPTY WEBSITE LIST
+========================================== */
+
+.empty-websites {
+    text-align: center;
+    padding: 45px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 12px;
+    margin-top: 20px;
+}
+
+.empty-websites h3 {
+    color: #475569;
+    margin-bottom: 10px;
+}
+
+.empty-websites p {
+    color: #64748b;
+    margin: 0;
+}
+
+/* ==========================================
+   COLLAPSIBLE TRACKING CODE
+========================================== */
+
+.tracking-details {
+    margin: 20px 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.tracking-details summary {
+    padding: 15px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #2563eb;
+}
+
+.tracking-details summary:hover {
+    color: #1d4ed8;
+}
+
+.tracking-details .verification-section {
+    margin: 0;
+    border: none;
+    border-top: 1px solid #e2e8f0;
+    border-radius: 0 0 8px 8px;
+}
+
+/* ==========================================
+   WEBSITE ACTIONS
+========================================== */
+
+.website-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+/* ==========================================
+   VIEW ANALYTICS BUTTON
+========================================== */
+
+.website-card .analytics-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #2563eb;
+    color: white;
+    padding: 12px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.2s ease;
+}
+
+.website-card .analytics-btn:hover {
+    background: #1d4ed8;
+    color: white;
+    text-decoration: none;
+}
+
+/* ==========================================
+   DELETE AND CANCEL BUTTONS
+========================================== */
 
 .website-container .delete-btn {
     background: #dc2626;
-    margin-top: 20px;
+    color: white;
 }
 
 .website-container .delete-btn:hover {
     background: #b91c1c;
 }
 
-/* Response Messages */
-
-.website-message {
-    background: #eff6ff;
-    padding: 15px;
-    border-radius: 6px;
-    color: #1e40af;
-    overflow-wrap: anywhere;
+.website-actions .delete-btn {
+    margin: 0;
 }
 
-/* Mobile Responsive Design */
+/* ==========================================
+   TABLET RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 900px) {
+
+    .website-container {
+        margin: 20px auto;
+        padding: 20px;
+    }
+
+    .registration-steps {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .registration-step {
+        padding: 15px;
+    }
+}
+
+/* ==========================================
+   MOBILE RESPONSIVE DESIGN
+========================================== */
 
 @media (max-width: 600px) {
 
@@ -172,9 +556,12 @@
         padding: 10px;
     }
 
-    .website-form,
-    .website-card {
-        padding: 15px;
+    .website-container h1 {
+        font-size: 26px;
+    }
+
+    .website-container h2 {
+        font-size: 21px;
     }
 
     .website-header {
@@ -182,12 +569,61 @@
         align-items: flex-start;
     }
 
+    .website-form,
+    .website-card {
+        padding: 15px;
+    }
+
+    .registration-steps {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+
+    .registration-step {
+        padding: 15px 8px;
+        font-size: 12px;
+    }
+
+    .registration-step span {
+        width: 32px;
+        height: 32px;
+        font-size: 15px;
+    }
+
+    .verification-section {
+        padding: 12px;
+    }
+
+    .verification-section pre {
+        font-size: 12px;
+        padding: 12px;
+    }
+
+    .installation-guide {
+        padding: 15px;
+    }
+
     .website-container button {
         width: 100%;
         margin: 5px 0;
     }
 
-    .website-container h1 {
-        font-size: 26px;
+    .website-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .website-card .analytics-btn {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .website-actions .delete-btn {
+        margin: 0;
+    }
+
+    .empty-websites {
+        padding: 30px 15px;
     }
 }

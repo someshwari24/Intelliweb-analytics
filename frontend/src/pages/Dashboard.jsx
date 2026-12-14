@@ -14,7 +14,6 @@ const DEFAULT_ALERT_SUMMARY = {
     lowSeverity: null
 };
 
-
 // ==========================================
 // Reusable Metric Card
 // ==========================================
@@ -48,6 +47,55 @@ function MetricCard({ title, value, color, description }) {
     );
 }
 
+// ==========================================
+// Reusable Feature Card
+// ==========================================
+
+function FeatureCard({
+    icon,
+    title,
+    description,
+    path,
+    buttonText,
+    color = "primary"
+}) {
+
+    return (
+
+        <div className="col-lg-4 col-md-6">
+
+            <div className="card h-100 shadow-sm border-0">
+
+                <div className="card-body p-4 d-flex flex-column">
+
+                    <div className="fs-2 mb-3">
+                        {icon}
+                    </div>
+
+                    <h5 className="fw-bold">
+                        {title}
+                    </h5>
+
+                    <p className="text-muted">
+                        {description}
+                    </p>
+
+                    <Link
+                        to={path}
+                        className={`btn btn-${color} mt-auto`}
+                    >
+                        {buttonText}
+                    </Link>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    );
+
+}
 
 // ==========================================
 // Main Dashboard Component
@@ -58,58 +106,78 @@ export default function Dashboard({ user }) {
     const navigate = useNavigate();
 
     // Website state
+
     const [websites, setWebsites] = useState([]);
 
+    const [pendingWebsites, setPendingWebsites] = useState([]);
+
     // Traffic state
+
     const [totalVisitors, setTotalVisitors] = useState(null);
+
     const [totalPageViews, setTotalPageViews] = useState(null);
+
     const [totalSessions, setTotalSessions] = useState(null);
+
     const [todayPageViews, setTodayPageViews] = useState(null);
 
     // Anomaly state
+
     const [anomalyCount, setAnomalyCount] = useState(null);
 
     // Alert state
+
     const [alertSummary, setAlertSummary] = useState({
         ...DEFAULT_ALERT_SUMMARY
     });
 
     // Scheduler state
+
     const [schedulerStatus, setSchedulerStatus] = useState(null);
 
     // UI state
+
     const [loading, setLoading] = useState(true);
+
     const [trafficLoading, setTrafficLoading] = useState(true);
+
     const [alertLoading, setAlertLoading] = useState(true);
+
     const [logoutLoading, setLogoutLoading] = useState(false);
 
+    // Error state
+
     const [error, setError] = useState("");
+
     const [trafficError, setTrafficError] = useState("");
+
     const [anomalyError, setAnomalyError] = useState("");
+
     const [alertError, setAlertError] = useState("");
 
+    const [pendingError, setPendingError] = useState("");
+
     const [lastAlertRefresh, setLastAlertRefresh] = useState(null);
+
     const [refreshKey, setRefreshKey] = useState(0);
 
-
-    // ======================================
-    // Derived Website Statistics
-    // ======================================
-
-    const totalWebsites = websites.length;
+    // ==========================================
+    // Website Statistics
+    // ==========================================
 
     const verifiedWebsites = websites.filter(
         website => website.isVerified === true
     );
 
+    const totalWebsites = verifiedWebsites.length;
+
     const verifiedCount = verifiedWebsites.length;
 
-    const pendingCount = totalWebsites - verifiedCount;
+    const pendingCount = pendingWebsites.length;
 
-
-    // ======================================
-    // Load Website and Traffic Statistics
-    // ======================================
+    // ==========================================
+    // Load Dashboard Statistics
+    // ==========================================
 
     const loadDashboard = useCallback(async (signal) => {
 
@@ -119,6 +187,7 @@ export default function Dashboard({ user }) {
         setError("");
         setTrafficError("");
         setAnomalyError("");
+        setPendingError("");
 
         setTotalVisitors(null);
         setTotalPageViews(null);
@@ -130,27 +199,92 @@ export default function Dashboard({ user }) {
 
         try {
 
-            const response = await api.get("/websites", {
-                signal
-            });
+            const [
+                verifiedResult,
+                pendingResult
+            ] = await Promise.allSettled([
+
+                api.get("/websites", {
+                    signal
+                }),
+
+                api.get("/websites/pending", {
+                    signal
+                })
+
+            ]);
 
             if (signal.aborted) return;
 
-            const data = response.data;
+            // Load verified websites
 
-            const websiteList = Array.isArray(data)
-                ? data
-                : data.websites;
+            if (verifiedResult.status === "rejected") {
 
-            if (!Array.isArray(websiteList)) {
-                throw new Error("Invalid website response.");
+                throw verifiedResult.reason;
+
             }
 
-            setWebsites(websiteList);
+            const verifiedData = verifiedResult.value.data;
+
+            const websiteList = Array.isArray(verifiedData)
+
+                ? verifiedData
+
+                : verifiedData?.websites;
+
+            if (!Array.isArray(websiteList)) {
+
+                throw new Error("Invalid website response.");
+
+            }
 
             verified = websiteList.filter(
                 website => website.isVerified === true
             );
+
+            setWebsites(verified);
+
+            // Load pending websites
+
+            if (pendingResult.status === "fulfilled") {
+
+                const pendingData = pendingResult.value.data;
+
+                const pendingList = Array.isArray(pendingData)
+
+                    ? pendingData
+
+                    : pendingData?.websites;
+
+                if (Array.isArray(pendingList)) {
+
+                    setPendingWebsites(
+
+                        pendingList.filter(
+                            website => website.isVerified !== true
+                        )
+
+                    );
+
+                } else {
+
+                    setPendingWebsites([]);
+
+                    setPendingError(
+                        "Invalid pending website response."
+                    );
+
+                }
+
+            } else {
+
+                setPendingWebsites([]);
+
+                setPendingError(
+                    "Unable to retrieve pending websites."
+                );
+
+            }
 
         } catch (err) {
 
@@ -160,7 +294,8 @@ export default function Dashboard({ user }) {
 
             setError(
                 err.response?.data?.message ||
-                "Unable to retrieve registered websites."
+                err.message ||
+                "Unable to retrieve verified websites."
             );
 
             setTrafficLoading(false);
@@ -170,12 +305,16 @@ export default function Dashboard({ user }) {
         } finally {
 
             if (!signal.aborted) {
+
                 setLoading(false);
+
             }
+
         }
 
-
-        // No verified websites
+        // ==========================================
+        // No Verified Websites
+        // ==========================================
 
         if (verified.length === 0) {
 
@@ -187,12 +326,12 @@ export default function Dashboard({ user }) {
             setTrafficLoading(false);
 
             return;
+
         }
 
-
-        // ==================================
+        // ==========================================
         // Load Traffic Statistics
-        // ==================================
+        // ==========================================
 
         async function loadTraffic() {
 
@@ -214,8 +353,11 @@ export default function Dashboard({ user }) {
                 if (signal.aborted) return;
 
                 let visitors = 0;
+
                 let pageViews = 0;
+
                 let sessions = 0;
+
                 let todayViews = 0;
 
                 responses.forEach(response => {
@@ -224,10 +366,15 @@ export default function Dashboard({ user }) {
                         response.data.summary || response.data;
 
                     const fields = [
+
                         "uniqueVisitors",
+
                         "totalPageViews",
+
                         "totalSessions",
+
                         "todayPageViews"
+
                     ];
 
                     fields.forEach(field => {
@@ -236,23 +383,31 @@ export default function Dashboard({ user }) {
                             summary[field] == null ||
                             !Number.isFinite(Number(summary[field]))
                         ) {
+
                             throw new Error(
                                 `Invalid traffic field: ${field}`
                             );
+
                         }
 
                     });
 
                     visitors += Number(summary.uniqueVisitors);
+
                     pageViews += Number(summary.totalPageViews);
+
                     sessions += Number(summary.totalSessions);
+
                     todayViews += Number(summary.todayPageViews);
 
                 });
 
                 setTotalVisitors(visitors);
+
                 setTotalPageViews(pageViews);
+
                 setTotalSessions(sessions);
+
                 setTodayPageViews(todayViews);
 
             } catch (err) {
@@ -268,15 +423,18 @@ export default function Dashboard({ user }) {
             } finally {
 
                 if (!signal.aborted) {
+
                     setTrafficLoading(false);
+
                 }
+
             }
+
         }
 
-
-        // ==================================
+        // ==========================================
         // Load Unresolved Anomaly Count
-        // ==================================
+        // ==========================================
 
         async function loadAnomalies() {
 
@@ -298,6 +456,7 @@ export default function Dashboard({ user }) {
                 if (signal.aborted) return;
 
                 const unresolved = responses.reduce(
+
                     (total, response) => {
 
                         const value = response.data.unresolved;
@@ -306,15 +465,19 @@ export default function Dashboard({ user }) {
                             value == null ||
                             !Number.isFinite(Number(value))
                         ) {
+
                             throw new Error(
                                 "Invalid anomaly summary."
                             );
+
                         }
 
                         return total + Number(value);
 
                     },
+
                     0
+
                 );
 
                 setAnomalyCount(unresolved);
@@ -330,34 +493,39 @@ export default function Dashboard({ user }) {
                 );
 
                 setAnomalyCount(null);
+
             }
+
         }
 
-
-        // Load traffic and anomalies independently
-
         await Promise.all([
+
             loadTraffic(),
+
             loadAnomalies()
+
         ]);
 
     }, []);
 
-
-    // ======================================
+    // ==========================================
     // Load Alert Summary and Scheduler
-    // ======================================
+    // ==========================================
 
     const loadAlertStatistics = useCallback(async (signal) => {
 
         setAlertLoading(true);
+
         setAlertError("");
 
         try {
 
             const [
+
                 summaryResult,
+
                 schedulerResult
+
             ] = await Promise.allSettled([
 
                 api.get("/alerts/summary", {
@@ -371,7 +539,6 @@ export default function Dashboard({ user }) {
             ]);
 
             if (signal.aborted) return;
-
 
             // Alert Summary
 
@@ -392,25 +559,32 @@ export default function Dashboard({ user }) {
                 } else {
 
                     setAlertSummary({
+
                         ...DEFAULT_ALERT_SUMMARY,
+
                         ...data
+
                     });
 
                     setLastAlertRefresh(new Date());
+
                 }
 
             } else {
 
                 console.error(
+
                     "Alert summary failed:",
+
                     summaryResult.reason
+
                 );
 
                 setAlertError(
                     "Unable to refresh alert statistics."
                 );
-            }
 
+            }
 
             // Scheduler Status
 
@@ -423,26 +597,32 @@ export default function Dashboard({ user }) {
             } else {
 
                 console.error(
+
                     "Scheduler status failed:",
+
                     schedulerResult.reason
+
                 );
 
                 setSchedulerStatus(null);
+
             }
 
         } finally {
 
             if (!signal.aborted) {
+
                 setAlertLoading(false);
+
             }
+
         }
 
     }, []);
 
-
-    // ======================================
+    // ==========================================
     // Initial Dashboard Loading
-    // ======================================
+    // ==========================================
 
     useEffect(() => {
 
@@ -454,10 +634,9 @@ export default function Dashboard({ user }) {
 
     }, [loadDashboard, refreshKey]);
 
-
-    // ======================================
+    // ==========================================
     // Automatic Alert Refresh
-    // ======================================
+    // ==========================================
 
     useEffect(() => {
 
@@ -468,7 +647,9 @@ export default function Dashboard({ user }) {
         async function refreshAlerts() {
 
             if (running || controller.signal.aborted) {
+
                 return;
+
             }
 
             running = true;
@@ -482,14 +663,19 @@ export default function Dashboard({ user }) {
             } finally {
 
                 running = false;
+
             }
+
         }
 
         refreshAlerts();
 
         const intervalId = setInterval(
+
             refreshAlerts,
+
             REFRESH_INTERVAL
+
         );
 
         return () => {
@@ -497,51 +683,61 @@ export default function Dashboard({ user }) {
             clearInterval(intervalId);
 
             controller.abort();
+
         };
 
     }, [loadAlertStatistics, refreshKey]);
 
-
-    // ======================================
+    // ==========================================
     // Manual Dashboard Refresh
-    // ======================================
+    // ==========================================
 
     function refreshDashboard() {
 
         setRefreshKey(previous => previous + 1);
+
     }
 
-
-    // ======================================
+    // ==========================================
     // Format Date in IST
-    // ======================================
+    // ==========================================
 
     function formatDate(value) {
 
         if (!value) return "Not available";
 
         return new Date(value).toLocaleString("en-IN", {
+
             timeZone: "Asia/Kolkata",
+
             day: "2-digit",
+
             month: "short",
+
             year: "numeric",
+
             hour: "2-digit",
+
             minute: "2-digit",
+
             second: "2-digit",
+
             hour12: true
+
         }) + " IST";
+
     }
 
-
-    // ======================================
+    // ==========================================
     // Logout
-    // ======================================
+    // ==========================================
 
     async function handleLogout() {
 
         if (logoutLoading) return;
 
         setLogoutLoading(true);
+
         setError("");
 
         try {
@@ -561,6 +757,7 @@ export default function Dashboard({ user }) {
                 });
 
                 return;
+
             }
 
             console.error("Logout failed:", err);
@@ -573,13 +770,14 @@ export default function Dashboard({ user }) {
         } finally {
 
             setLogoutLoading(false);
+
         }
+
     }
 
-
-    // ======================================
+    // ==========================================
     // Render Dashboard
-    // ======================================
+    // ==========================================
 
     return (
 
@@ -619,7 +817,9 @@ export default function Dashboard({ user }) {
                             <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
 
                                 {alertSummary.unread > 99
+
                                     ? "99+"
+
                                     : alertSummary.unread}
 
                                 <span className="visually-hidden">
@@ -639,7 +839,9 @@ export default function Dashboard({ user }) {
                     >
 
                         {logoutLoading
+
                             ? "Logging out..."
+
                             : "Logout"}
 
                     </button>
@@ -648,9 +850,7 @@ export default function Dashboard({ user }) {
 
             </nav>
 
-
             <div className="container py-4">
-
 
                 {/* Welcome Section */}
 
@@ -684,41 +884,60 @@ export default function Dashboard({ user }) {
                     >
 
                         {loading || trafficLoading
+
                             ? "Refreshing..."
+
                             : "↻ Refresh Dashboard"}
 
                     </button>
 
                 </div>
 
-
                 {/* Error Messages */}
 
                 {error && (
+
                     <div className="alert alert-danger">
                         {error}
                     </div>
+
+                )}
+
+                {pendingError && (
+
+                    <div className="alert alert-warning">
+                        {pendingError}
+                    </div>
+
                 )}
 
                 {trafficError && (
+
                     <div className="alert alert-warning">
                         {trafficError}
                     </div>
+
                 )}
 
                 {anomalyError && (
+
                     <div className="alert alert-warning">
                         {anomalyError}
                     </div>
+
                 )}
 
                 {alertError && (
-                    <div className="alert alert-warning">
-                        {alertError}
-                        {" "}Previously loaded values may be outdated.
-                    </div>
-                )}
 
+                    <div className="alert alert-warning">
+
+                        {alertError}
+
+                        {" "}Previously loaded values may be outdated.
+
+                    </div>
+
+                )}
 
                 {/* Unread Alert Banner */}
 
@@ -731,7 +950,7 @@ export default function Dashboard({ user }) {
                             <strong>
 
                                 🔔 You have {alertSummary.unread} unread
-                                {" "}notification(s).
+                                notification(s).
 
                             </strong>
 
@@ -747,15 +966,50 @@ export default function Dashboard({ user }) {
                             to="/alerts"
                             className="btn btn-warning"
                         >
-
                             View Alerts
-
                         </Link>
 
                     </div>
 
                 )}
 
+                {/* Pending Website Banner */}
+
+                {!loading &&
+                    !pendingError &&
+                    pendingCount > 0 && (
+
+                    <div className="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+                        <div>
+
+                            <strong>
+
+                                {pendingCount} website(s) awaiting verification.
+
+                            </strong>
+
+                            <p className="mb-0 mt-1">
+
+                                Install the tracking code and verify your
+                                websites to start collecting traffic.
+
+                            </p>
+
+                        </div>
+
+                        <Link
+                            to="/websites"
+                            className="btn btn-warning"
+                        >
+
+                            Complete Verification
+
+                        </Link>
+
+                    </div>
+
+                )}
 
                 {/* Website Statistics */}
 
@@ -767,21 +1021,33 @@ export default function Dashboard({ user }) {
 
                     <MetricCard
                         title="Total Websites"
-                        value={loading || error ? "--" : totalWebsites}
+                        value={
+                            loading || error
+                                ? "--"
+                                : totalWebsites
+                        }
                         color="text-primary"
-                        description="Registered websites"
+                        description="Successfully registered websites"
                     />
 
                     <MetricCard
                         title="Verified Websites"
-                        value={loading || error ? "--" : verifiedCount}
+                        value={
+                            loading || error
+                                ? "--"
+                                : verifiedCount
+                        }
                         color="text-success"
                         description="Websites ready for analytics"
                     />
 
                     <MetricCard
                         title="Pending Verification"
-                        value={loading || error ? "--" : pendingCount}
+                        value={
+                            loading || error || pendingError
+                                ? "--"
+                                : pendingCount
+                        }
                         color="text-warning"
                         description="Websites awaiting verification"
                     />
@@ -795,6 +1061,45 @@ export default function Dashboard({ user }) {
 
                 </div>
 
+                {/* No Verified Websites */}
+
+                {!loading &&
+                    !error &&
+                    verifiedCount === 0 && (
+
+                    <div className="card shadow-sm border-0 mb-4">
+
+                        <div className="card-body text-center p-5">
+
+                            <div className="display-5 mb-3">
+                                🌐
+                            </div>
+
+                            <h4 className="fw-bold">
+                                No Verified Websites Yet
+                            </h4>
+
+                            <p className="text-muted">
+
+                                Add a website, generate tracking code
+                                and verify ownership to start monitoring.
+
+                            </p>
+
+                            <Link
+                                to="/websites"
+                                className="btn btn-primary"
+                            >
+
+                                Add or Verify Website
+
+                            </Link>
+
+                        </div>
+
+                    </div>
+
+                )}
 
                 {/* Traffic Statistics */}
 
@@ -806,34 +1111,49 @@ export default function Dashboard({ user }) {
 
                     <MetricCard
                         title="Total Site Visitors"
-                        value={trafficLoading ? "--" : totalVisitors}
+                        value={
+                            trafficLoading
+                                ? "--"
+                                : totalVisitors
+                        }
                         color="text-primary"
                         description="Sum of unique visitors per website"
                     />
 
                     <MetricCard
                         title="Total Page Views"
-                        value={trafficLoading ? "--" : totalPageViews}
+                        value={
+                            trafficLoading
+                                ? "--"
+                                : totalPageViews
+                        }
                         color="text-success"
                         description="All recorded page views"
                     />
 
                     <MetricCard
                         title="Total Sessions"
-                        value={trafficLoading ? "--" : totalSessions}
+                        value={
+                            trafficLoading
+                                ? "--"
+                                : totalSessions
+                        }
                         color="text-info"
                         description="Sum of website sessions"
                     />
 
                     <MetricCard
                         title="Today's Page Views"
-                        value={trafficLoading ? "--" : todayPageViews}
+                        value={
+                            trafficLoading
+                                ? "--"
+                                : todayPageViews
+                        }
                         color="text-primary"
                         description="Page views during the current UTC day"
                     />
 
                 </div>
-
 
                 {/* AI and Alert Statistics */}
 
@@ -848,9 +1168,13 @@ export default function Dashboard({ user }) {
                         value={anomalyCount}
                         color={
                             anomalyCount > 0
+
                                 ? "text-danger"
+
                                 : anomalyCount === 0
+
                                     ? "text-success"
+
                                     : "text-muted"
                         }
                         description="Anomalies awaiting resolution"
@@ -868,9 +1192,13 @@ export default function Dashboard({ user }) {
                         value={alertSummary.unread}
                         color={
                             alertSummary.unread > 0
+
                                 ? "text-danger"
+
                                 : alertSummary.unread === 0
+
                                     ? "text-success"
+
                                     : "text-muted"
                         }
                         description="Notifications awaiting review"
@@ -884,7 +1212,6 @@ export default function Dashboard({ user }) {
                     />
 
                 </div>
-
 
                 {/* Automated Monitoring Status */}
 
@@ -902,18 +1229,28 @@ export default function Dashboard({ user }) {
 
                             <span
                                 className={`badge ${
+
                                     schedulerStatus === null
+
                                         ? "bg-secondary"
+
                                         : schedulerStatus.running
+
                                             ? "bg-success"
+
                                             : "bg-danger"
+
                                 }`}
                             >
 
                                 {schedulerStatus === null
+
                                     ? "Unavailable"
+
                                     : schedulerStatus.running
+
                                         ? "Running"
+
                                         : "Stopped"}
 
                             </span>
@@ -921,6 +1258,8 @@ export default function Dashboard({ user }) {
                         </div>
 
                         <div className="row g-3">
+
+                            {/* Monitoring Interval */}
 
                             <div className="col-lg-3 col-md-6">
 
@@ -944,6 +1283,7 @@ export default function Dashboard({ user }) {
 
                             </div>
 
+                            {/* Detection Algorithm */}
 
                             <div className="col-lg-3 col-md-6">
 
@@ -963,6 +1303,7 @@ export default function Dashboard({ user }) {
 
                             </div>
 
+                            {/* Email Service */}
 
                             <div className="col-lg-3 col-md-6">
 
@@ -974,9 +1315,13 @@ export default function Dashboard({ user }) {
 
                                     <h5
                                         className={`mt-2 mb-0 ${
+
                                             schedulerStatus?.emailConfigured
+
                                                 ? "text-success"
+
                                                 : "text-muted"
+
                                         }`}
                                     >
 
@@ -996,6 +1341,7 @@ export default function Dashboard({ user }) {
 
                             </div>
 
+                            {/* Monitored Websites */}
 
                             <div className="col-lg-3 col-md-6">
 
@@ -1017,7 +1363,6 @@ export default function Dashboard({ user }) {
 
                         </div>
 
-
                         {/* Scheduler Warning */}
 
                         {schedulerStatus &&
@@ -1032,7 +1377,6 @@ export default function Dashboard({ user }) {
                             </div>
 
                         )}
-
 
                         {/* Last Refresh */}
 
@@ -1067,6 +1411,120 @@ export default function Dashboard({ user }) {
 
                 </div>
 
+                {/* Verified Websites List */}
+
+                {verifiedWebsites.length > 0 && (
+
+                    <div className="card shadow-sm border-0 mt-4 mb-4">
+
+                        <div className="card-body p-4">
+
+                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+
+                                <h4 className="fw-bold mb-0">
+                                    My Websites
+                                </h4>
+
+                                <Link
+                                    to="/websites"
+                                    className="btn btn-outline-primary"
+                                >
+
+                                    Manage Websites
+
+                                </Link>
+
+                            </div>
+
+                            <div className="table-responsive">
+
+                                <table className="table table-hover align-middle">
+
+                                    <thead>
+
+                                        <tr>
+
+                                            <th>Website Name</th>
+
+                                            <th>Category</th>
+
+                                            <th>Status</th>
+
+                                            <th>Action</th>
+
+                                        </tr>
+
+                                    </thead>
+
+                                    <tbody>
+
+                                        {verifiedWebsites.map(website => (
+
+                                            <tr key={website._id}>
+
+                                                <td>
+
+                                                    <strong>
+                                                        {website.websiteName}
+                                                    </strong>
+
+                                                    <div>
+
+                                                        <a
+                                                            href={website.websiteUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="small text-break"
+                                                        >
+
+                                                            {website.websiteUrl}
+
+                                                        </a>
+
+                                                    </div>
+
+                                                </td>
+
+                                                <td>
+                                                    {website.category}
+                                                </td>
+
+                                                <td>
+
+                                                    <span className="badge bg-success">
+                                                        Verified
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <Link
+                                                        to={`/analytics?websiteId=${website._id}`}
+                                                        className="btn btn-sm btn-primary"
+                                                    >
+
+                                                        View Analytics
+
+                                                    </Link>
+
+                                                </td>
+
+                                            </tr>
+
+                                        ))}
+
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                )}
 
                 {/* Dashboard Feature Cards */}
 
@@ -1078,170 +1536,49 @@ export default function Dashboard({ user }) {
 
                 <div className="row g-4">
 
-
                     {/* Website Management */}
 
-                    <div className="col-lg-4 col-md-6">
-
-                        <div className="card h-100 shadow-sm border-0">
-
-                            <div className="card-body p-4 d-flex flex-column">
-
-                                <div className="fs-2 mb-3">
-                                    🌐
-                                </div>
-
-                                <h5 className="fw-bold">
-
-                                    Website Management
-
-                                </h5>
-
-                                <p className="text-muted">
-
-                                    Register websites, verify ownership
-                                    and install tracking scripts.
-
-                                </p>
-
-                                <Link
-                                    to="/websites"
-                                    className="btn btn-primary mt-auto"
-                                >
-
-                                    Manage Websites
-
-                                </Link>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
+                    <FeatureCard
+                        icon="🌐"
+                        title="Website Management"
+                        description="Generate tracking codes, verify website ownership and manage verified websites."
+                        path="/websites"
+                        buttonText="Manage Websites"
+                        color="primary"
+                    />
 
                     {/* Traffic Analytics */}
 
-                    <div className="col-lg-4 col-md-6">
-
-                        <div className="card h-100 shadow-sm border-0">
-
-                            <div className="card-body p-4 d-flex flex-column">
-
-                                <div className="fs-2 mb-3">
-                                    📊
-                                </div>
-
-                                <h5 className="fw-bold">
-
-                                    Traffic Analytics
-
-                                </h5>
-
-                                <p className="text-muted">
-
-                                    Analyze visitors, page views,
-                                    sessions, browsers and devices.
-
-                                </p>
-
-                                <Link
-                                    to="/analytics"
-                                    className="btn btn-primary mt-auto"
-                                >
-
-                                    View Analytics
-
-                                </Link>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
+                    <FeatureCard
+                        icon="📊"
+                        title="Traffic Analytics"
+                        description="Analyze visitors, page views, sessions, browsers and devices."
+                        path="/analytics"
+                        buttonText="View Analytics"
+                        color="primary"
+                    />
 
                     {/* Traffic Prediction */}
 
-                    <div className="col-lg-4 col-md-6">
-
-                        <div className="card h-100 shadow-sm border-0">
-
-                            <div className="card-body p-4 d-flex flex-column">
-
-                                <div className="fs-2 mb-3">
-                                    📈
-                                </div>
-
-                                <h5 className="fw-bold">
-
-                                    AI Traffic Prediction
-
-                                </h5>
-
-                                <p className="text-muted">
-
-                                    Forecast hourly, daily and monthly
-                                    website traffic using Random Forest.
-
-                                </p>
-
-                                <Link
-                                    to="/prediction"
-                                    className="btn btn-success mt-auto"
-                                >
-
-                                    Predict Traffic
-
-                                </Link>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
+                    <FeatureCard
+                        icon="📈"
+                        title="AI Traffic Prediction"
+                        description="Forecast hourly, daily and monthly website traffic using Random Forest."
+                        path="/prediction"
+                        buttonText="Predict Traffic"
+                        color="success"
+                    />
 
                     {/* Anomaly Detection */}
 
-                    <div className="col-lg-4 col-md-6">
-
-                        <div className="card h-100 shadow-sm border-0">
-
-                            <div className="card-body p-4 d-flex flex-column">
-
-                                <div className="fs-2 mb-3">
-                                    🤖
-                                </div>
-
-                                <h5 className="fw-bold">
-
-                                    AI Anomaly Detection
-
-                                </h5>
-
-                                <p className="text-muted">
-
-                                    Detect unusual traffic spikes and
-                                    drops using Isolation Forest.
-
-                                </p>
-
-                                <Link
-                                    to="/anomalies"
-                                    className="btn btn-danger mt-auto"
-                                >
-
-                                    Detect Anomalies
-
-                                </Link>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
+                    <FeatureCard
+                        icon="🤖"
+                        title="AI Anomaly Detection"
+                        description="Detect unusual traffic spikes and drops using Isolation Forest."
+                        path="/anomalies"
+                        buttonText="Detect Anomalies"
+                        color="danger"
+                    />
 
                     {/* Alerts and Notifications */}
 
@@ -1297,50 +1634,18 @@ export default function Dashboard({ user }) {
 
                     </div>
 
-
                     {/* Alert Settings */}
 
-                    <div className="col-lg-4 col-md-6">
-
-                        <div className="card h-100 shadow-sm border-0">
-
-                            <div className="card-body p-4 d-flex flex-column">
-
-                                <div className="fs-2 mb-3">
-                                    ⚙️
-                                </div>
-
-                                <h5 className="fw-bold">
-
-                                    Alert Settings
-
-                                </h5>
-
-                                <p className="text-muted">
-
-                                    Configure automated monitoring,
-                                    anomaly sensitivity, severity
-                                    and notification channels.
-
-                                </p>
-
-                                <Link
-                                    to="/alert-settings"
-                                    className="btn btn-primary mt-auto"
-                                >
-
-                                    Configure Alerts
-
-                                </Link>
-
-                            </div>
-
-                        </div>
-
-                    </div>
+                    <FeatureCard
+                        icon="⚙️"
+                        title="Alert Settings"
+                        description="Configure automated monitoring, anomaly sensitivity, severity and notification channels."
+                        path="/alert-settings"
+                        buttonText="Configure Alerts"
+                        color="primary"
+                    />
 
                 </div>
-
 
                 {/* Account Information */}
 
@@ -1370,7 +1675,6 @@ export default function Dashboard({ user }) {
 
                             </div>
 
-
                             <div className="col-md-4">
 
                                 <small className="text-muted">
@@ -1384,7 +1688,6 @@ export default function Dashboard({ user }) {
                                 </p>
 
                             </div>
-
 
                             <div className="col-md-4">
 
@@ -1405,7 +1708,6 @@ export default function Dashboard({ user }) {
                     </div>
 
                 </div>
-
 
                 {/* Footer */}
 
@@ -1429,4 +1731,5 @@ export default function Dashboard({ user }) {
         </div>
 
     );
+
 }

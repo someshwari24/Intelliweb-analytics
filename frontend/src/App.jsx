@@ -21,6 +21,8 @@ import AlertSettings from "./pages/AlertSettings.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 
 
+
+
 export default function App() {
 
     return (
@@ -141,7 +143,10 @@ export default function App() {
                     element={<Navigate to="/login" replace />}
                 />
 
-            </Routes>
+                {/* CSV Prediction Route */}
+
+                
+           </Routes>
 
         </BrowserRouter>
 

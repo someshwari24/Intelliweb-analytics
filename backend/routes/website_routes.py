@@ -1,15 +1,11 @@
-
 import os
 import secrets
-import requests
+import socket
+import ipaddress
+import ssl
+import urllib3
 
-from flask import (
-    Blueprint,
-    request,
-    jsonify,
-    current_app
-)
-
+from flask import Blueprint, request, jsonify, current_app
 from bson import ObjectId
 from datetime import datetime, timezone
 from bs4 import BeautifulSoup
@@ -24,7 +20,7 @@ website_bp = Blueprint("website", __name__)
 
 
 # ==========================================
-# HELPER: GET BACKEND URL
+# GET BACKEND URL
 # ==========================================
 
 def get_backend_url():
@@ -36,7 +32,7 @@ def get_backend_url():
 
 
 # ==========================================
-# HELPER: VALIDATE WEBSITE URL
+# NORMALIZE WEBSITE URL
 # ==========================================
 
 def normalize_url(url):
@@ -49,6 +45,10 @@ def normalize_url(url):
     return url.rstrip("/")
 
 
+# ==========================================
+# VALIDATE WEBSITE URL
+# ==========================================
+
 def is_valid_url(url):
 
     try:
@@ -56,7 +56,8 @@ def is_valid_url(url):
         parsed = urlparse(url)
 
         return (
-            parsed.scheme in ["http", "https"]
+            parsed.scheme == "https"
+            and parsed.port in (None, 443)
             and bool(parsed.hostname)
             and not parsed.username
             and not parsed.password
@@ -69,10 +70,111 @@ def is_valid_url(url):
 
 
 # ==========================================
-# HELPER: GENERATE TRACKING SCRIPT
+# SECURELY FETCH WEBSITE HTML
 # ==========================================
 
-def generate_tracking_script(website_id, verification_token):
+def fetch_public_html(url):
+
+    if not is_valid_url(url):
+        raise ValueError("Only public HTTPS URLs are supported")
+
+    parsed = urlparse(url)
+
+    host = parsed.hostname.encode("idna").decode("ascii")
+
+    addresses = socket.getaddrinfo(
+        host,
+        443,
+        type=socket.SOCK_STREAM
+    )
+
+    ips = [entry[4][0] for entry in addresses]
+
+    if not ips or any(
+        not ipaddress.ip_address(ip).is_global
+        or ipaddress.ip_address(ip).is_multicast
+        for ip in ips
+    ):
+        raise ValueError(
+            "Website must resolve to a public address"
+        )
+
+    pool = urllib3.HTTPSConnectionPool(
+        ips[0],
+        port=443,
+        server_hostname=host,
+        assert_hostname=host,
+        ssl_context=ssl.create_default_context(),
+        timeout=urllib3.Timeout(
+            connect=5,
+            read=5
+        ),
+        retries=False
+    )
+
+    response = None
+
+    try:
+
+        path = parsed.path or "/"
+
+        if parsed.query:
+            path += "?" + parsed.query
+
+        response = pool.urlopen(
+            "GET",
+            path,
+            redirect=False,
+            preload_content=False,
+            headers={
+                "Host": host,
+                "User-Agent": "IntelliWeb-Verification",
+                "Accept-Encoding": "identity"
+            }
+        )
+
+        if response.status != 200:
+            raise ValueError(
+                "Website must return HTTP 200 without redirects"
+            )
+
+        if response.headers.get(
+            "Content-Encoding", "identity"
+        ).lower() != "identity":
+
+            raise ValueError(
+                "Unsupported response encoding"
+            )
+
+        body = response.read(
+            2 * 1024 * 1024 + 1,
+            decode_content=False
+        )
+
+        if len(body) > 2 * 1024 * 1024:
+
+            raise ValueError(
+                "Website HTML exceeds 2 MB"
+            )
+
+        return body
+
+    finally:
+
+        if response is not None:
+            response.close()
+
+        pool.close()
+
+
+# ==========================================
+# GENERATE TRACKING SCRIPT
+# ==========================================
+
+def generate_tracking_script(
+    website_id,
+    verification_token
+):
 
     backend_url = get_backend_url()
 
@@ -85,7 +187,7 @@ def generate_tracking_script(website_id, verification_token):
 
 
 # ==========================================
-# HELPER: SERIALIZE WEBSITE DOCUMENT
+# SERIALIZE WEBSITE
 # ==========================================
 
 def serialize_website(website):
@@ -101,17 +203,27 @@ def serialize_website(website):
 
         "_id": website_id,
 
-        "userId": str(website.get("userId", "")),
+        "userId": str(
+            website.get("userId", "")
+        ),
 
-        "websiteName": website.get("websiteName", ""),
+        "websiteName": website.get(
+            "websiteName", ""
+        ),
 
-        "websiteUrl": website.get("websiteUrl", ""),
+        "websiteUrl": website.get(
+            "websiteUrl", ""
+        ),
 
-        "category": website.get("category", ""),
+        "category": website.get(
+            "category", ""
+        ),
 
         "verificationToken": token,
 
-        "isVerified": website.get("isVerified", False),
+        "isVerified": website.get(
+            "isVerified", False
+        ),
 
         "createdAt": (
             created_at.isoformat()
@@ -133,7 +245,7 @@ def serialize_website(website):
 
 
 # ==========================================
-# HELPER: FIND OWNED WEBSITE
+# FIND OWNED WEBSITE
 # ==========================================
 
 def find_owned_website(current_user, website_id):
@@ -157,7 +269,7 @@ def find_owned_website(current_user, website_id):
 
 
 # ==========================================
-# 1. REGISTER WEBSITE
+# 1. GENERATE TRACKING CODE
 # ==========================================
 
 @website_bp.route(
@@ -219,12 +331,13 @@ def register_website(current_user):
         if not is_valid_url(website_url):
 
             return jsonify({
-                "message": "Invalid website URL"
+                "message": "Enter a valid HTTPS website URL"
             }), 400
 
         user_id = str(current_user["_id"])
 
-        # Check duplicate website
+        # Check whether website already exists
+
         existing_website = websites.find_one({
 
             "userId": {
@@ -239,12 +352,31 @@ def register_website(current_user):
 
         if existing_website:
 
+            # Resume pending registration
+
+            if not existing_website.get(
+                "isVerified", False
+            ):
+
+                return jsonify({
+
+                    "message": "Resume pending verification",
+
+                    "website": serialize_website(
+                        existing_website
+                    )
+
+                }), 200
+
             return jsonify({
                 "message": "Website already registered"
             }), 409
 
-        # Generate verification token
+        # Generate unique verification token
+
         verification_token = secrets.token_hex(24)
+
+        # Temporarily store pending website
 
         website_data = {
 
@@ -271,9 +403,14 @@ def register_website(current_user):
 
         return jsonify({
 
-            "message": "Website registered successfully",
+            "message": (
+                "Tracking code generated successfully. "
+                "Install it and verify your website."
+            ),
 
-            "website": serialize_website(website_data)
+            "website": serialize_website(
+                website_data
+            )
 
         }), 201
 
@@ -290,12 +427,12 @@ def register_website(current_user):
         )
 
         return jsonify({
-            "message": "Website registration failed"
+            "message": "Failed to generate tracking code"
         }), 500
 
 
 # ==========================================
-# 2. GET ALL REGISTERED WEBSITES
+# 2. GET ONLY VERIFIED WEBSITES
 # ==========================================
 
 @website_bp.route(
@@ -316,7 +453,9 @@ def get_websites(current_user):
                     user_id,
                     ObjectId(user_id)
                 ]
-            }
+            },
+
+            "isVerified": True
 
         }).sort("createdAt", -1)
 
@@ -333,15 +472,9 @@ def get_websites(current_user):
 
             "totalWebsites": len(result),
 
-            "verifiedWebsites": sum(
-                1 for website in result
-                if website["isVerified"]
-            ),
+            "verifiedWebsites": len(result),
 
-            "unverifiedWebsites": sum(
-                1 for website in result
-                if not website["isVerified"]
-            )
+            "unverifiedWebsites": 0
 
         }), 200
 
@@ -357,7 +490,63 @@ def get_websites(current_user):
 
 
 # ==========================================
-# 3. GET SINGLE WEBSITE
+# 3. GET PENDING WEBSITES
+# ==========================================
+
+@website_bp.route(
+    "/api/websites/pending",
+    methods=["GET"]
+)
+@token_required
+def get_pending_websites(current_user):
+
+    try:
+
+        user_id = str(current_user["_id"])
+
+        pending_websites = websites.find({
+
+            "userId": {
+                "$in": [
+                    user_id,
+                    ObjectId(user_id)
+                ]
+            },
+
+            "isVerified": {
+                "$ne": True
+            }
+
+        }).sort("createdAt", -1)
+
+        result = [
+
+            serialize_website(website)
+
+            for website in pending_websites
+        ]
+
+        return jsonify({
+
+            "websites": result,
+
+            "totalWebsites": len(result)
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to retrieve pending websites"
+        )
+
+        return jsonify({
+            "message": "Failed to retrieve pending websites"
+        }), 500
+
+
+# ==========================================
+# 4. GET SINGLE WEBSITE
 # ==========================================
 
 @website_bp.route(
@@ -398,7 +587,7 @@ def get_website(current_user, website_id):
 
 
 # ==========================================
-# 4. VERIFY WEBSITE
+# 5. VERIFY WEBSITE AND ACTIVATE IT
 # ==========================================
 
 @website_bp.route(
@@ -421,57 +610,54 @@ def verify_website(current_user, website_id):
                 "message": "Website not found"
             }), 404
 
+        if website.get("isVerified", False):
+
+            return jsonify({
+
+                "message": "Website already verified",
+
+                "isVerified": True,
+
+                "website": serialize_website(website)
+
+            }), 200
+
         website_url = website["websiteUrl"]
 
         verification_token = website["verificationToken"]
 
-        # Local development only.
-        # Do not enable unrestricted server-side
-        # URL fetching in production.
-        if os.getenv("FLASK_DEBUG") != "1":
+        # Fetch deployed website HTML
 
-            return jsonify({
-                "message": (
-                    "URL verification requires a secure "
-                    "production URL-fetching service"
-                )
-            }), 503
-
-        # Fetch website HTML
         try:
 
-            response = requests.get(
+            html = fetch_public_html(website_url)
 
-                website_url,
+        except (
+            ValueError,
+            OSError,
+            urllib3.exceptions.HTTPError
+        ) as error:
 
-                timeout=10,
-
-                allow_redirects=False,
-
-                headers={
-                    "User-Agent": "IntelliWeb-Verification"
-                }
+            current_app.logger.warning(
+                "Verification fetch failed: %s",
+                error
             )
 
-        except requests.RequestException:
-
-            return jsonify({
-                "message": "Unable to access website"
-            }), 400
-
-        if response.status_code != 200:
-
             return jsonify({
 
-                "message": "Unable to access website",
+                "message": (
+                    "Unable to access public HTTPS website. "
+                    "Check the URL and redirects."
+                ),
 
-                "statusCode": response.status_code
+                "isVerified": False
 
             }), 400
 
         # Parse website HTML
+
         soup = BeautifulSoup(
-            response.text,
+            html,
             "html.parser"
         )
 
@@ -483,10 +669,13 @@ def verify_website(current_user, website_id):
 
         verified = False
 
-        # Check tracking script
+        # Search for the generated tracking script
+
         for script in scripts:
 
-            script_src = script.get("src", "")
+            script_src = script.get(
+                "src", ""
+            )
 
             script_website_id = script.get(
                 "data-website-id", ""
@@ -502,18 +691,16 @@ def verify_website(current_user, website_id):
             )
 
             if (
-
                 absolute_src == expected_src
-
                 and script_website_id == website_id
-
                 and script_token == verification_token
-
             ):
 
                 verified = True
 
                 break
+
+        # Verification failed
 
         if not verified:
 
@@ -521,19 +708,24 @@ def verify_website(current_user, website_id):
 
                 "message": (
                     "Tracking script not found. "
-                    "Install the script and try again."
+                    "Install the generated tracking code "
+                    "and redeploy your website."
                 ),
 
                 "isVerified": False
 
             }), 400
 
+        # Verification successful
+
         verified_at = datetime.now(timezone.utc)
 
-        # Update verification status
-        websites.update_one(
+        result = websites.update_one(
 
-            {"_id": ObjectId(website_id)},
+            {
+                "_id": ObjectId(website_id),
+                "userId": website["userId"]
+            },
 
             {
                 "$set": {
@@ -545,14 +737,29 @@ def verify_website(current_user, website_id):
             }
         )
 
-        updated_website = websites.find_one({
+        if result.matched_count == 0:
 
-            "_id": ObjectId(website_id)
-        })
+            return jsonify({
+                "message": "Website not found"
+            }), 404
+
+        updated_website = find_owned_website(
+            current_user,
+            website_id
+        )
+
+        if not updated_website:
+
+            return jsonify({
+                "message": "Website not found"
+            }), 404
 
         return jsonify({
 
-            "message": "Website verified successfully",
+            "message": (
+                "Website verified successfully "
+                "and added to My Websites."
+            ),
 
             "isVerified": True,
 
@@ -574,7 +781,7 @@ def verify_website(current_user, website_id):
 
 
 # ==========================================
-# 5. GET TRACKING SCRIPT
+# 6. GET TRACKING SCRIPT
 # ==========================================
 
 @website_bp.route(
@@ -624,7 +831,7 @@ def get_tracking_script(current_user, website_id):
 
 
 # ==========================================
-# 6. DELETE WEBSITE AND TRAFFIC
+# 7. DELETE WEBSITE AND TRAFFIC
 # ==========================================
 
 @website_bp.route(
@@ -647,13 +854,13 @@ def delete_website(current_user, website_id):
                 "message": "Website not found"
             }), 404
 
-        # Delete registered website
         websites.delete_one({
 
-            "_id": ObjectId(website_id)
+            "_id": ObjectId(website_id),
+
+            "userId": website["userId"]
         })
 
-        # Delete associated traffic records
         deleted_traffic = traffic.delete_many({
 
             "websiteId": {
@@ -685,7 +892,7 @@ def delete_website(current_user, website_id):
 
 
 # ==========================================
-# 7. SERVE JAVASCRIPT TRACKING FILE
+# 8. SERVE JAVASCRIPT TRACKING FILE
 # ==========================================
 
 @website_bp.route(
@@ -704,6 +911,8 @@ def serve_tracker():
 
     response.headers["Cache-Control"] = "no-cache"
 
-    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers[
+        "Access-Control-Allow-Origin"
+    ] = "*"
 
     return response

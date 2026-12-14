@@ -1,4 +1,3 @@
-
 from flask import Blueprint, request, jsonify, current_app
 from database import websites, traffic
 from datetime import datetime, timezone, timedelta
@@ -8,12 +7,13 @@ from urllib.parse import urlparse
 from hmac import compare_digest
 import jwt
 
+
 traffic_bp = Blueprint("traffic", __name__)
 
 
-# -----------------------------------
-# JWT authentication
-# -----------------------------------
+# ==========================================
+# 1. JWT AUTHENTICATION
+# ==========================================
 
 def traffic_auth_required(f):
 
@@ -33,6 +33,7 @@ def traffic_auth_required(f):
             }), 401
 
         try:
+
             secret = (
                 current_app.config.get("JWT_SECRET")
                 or current_app.config.get("JWT_SECRET_KEY")
@@ -58,11 +59,13 @@ def traffic_auth_required(f):
                 }), 401
 
         except jwt.ExpiredSignatureError:
+
             return jsonify({
                 "message": "Token expired"
             }), 401
 
         except jwt.InvalidTokenError:
+
             return jsonify({
                 "message": "Invalid token"
             }), 401
@@ -72,9 +75,9 @@ def traffic_auth_required(f):
     return decorated
 
 
-# -----------------------------------
-# Website ownership validation
-# -----------------------------------
+# ==========================================
+# 2. VERIFIED WEBSITE OWNERSHIP VALIDATION
+# ==========================================
 
 def get_owned_website(user_id, website_id):
 
@@ -82,23 +85,32 @@ def get_owned_website(user_id, website_id):
         return None
 
     return websites.find_one({
+
         "_id": ObjectId(website_id),
+
         "userId": {
             "$in": [
                 user_id,
                 ObjectId(user_id)
             ]
-        }
+        },
+
+        "isVerified": True
+
     })
 
 
-# -----------------------------------
-# Normalize website origin
-# -----------------------------------
+# ==========================================
+# 3. NORMALIZE WEBSITE ORIGIN
+# ==========================================
 
 def get_origin(url):
 
+    if not isinstance(url, str):
+        return None
+
     try:
+
         parsed = urlparse(url)
 
         if parsed.scheme not in ["http", "https"]:
@@ -107,10 +119,17 @@ def get_origin(url):
         if not parsed.hostname:
             return None
 
+        if parsed.username or parsed.password:
+            return None
+
         port = parsed.port
 
         if port is None:
-            port = 443 if parsed.scheme == "https" else 80
+
+            port = (
+                443 if parsed.scheme == "https"
+                else 80
+            )
 
         return (
             parsed.scheme.lower(),
@@ -119,12 +138,13 @@ def get_origin(url):
         )
 
     except (ValueError, TypeError):
+
         return None
 
 
-# -----------------------------------
-# Remove query parameters and fragment
-# -----------------------------------
+# ==========================================
+# 4. CLEAN WEBSITE URL
+# ==========================================
 
 def clean_url(url):
 
@@ -132,6 +152,7 @@ def clean_url(url):
         return ""
 
     try:
+
         parsed = urlparse(url)
 
         if parsed.scheme not in ["http", "https"]:
@@ -140,7 +161,13 @@ def clean_url(url):
         if not parsed.hostname:
             return ""
 
+        if parsed.username or parsed.password:
+            return ""
+
         host = parsed.hostname
+
+        if ":" in host:
+            host = "[" + host + "]"
 
         if parsed.port:
             host += ":" + str(parsed.port)
@@ -151,22 +178,30 @@ def clean_url(url):
         )[:2048]
 
     except (ValueError, TypeError):
+
         return ""
 
 
-# -----------------------------------
-# Detect browser
-# -----------------------------------
+# ==========================================
+# 5. DETECT BROWSER
+# ==========================================
 
 def detect_browser(user_agent):
 
     ua = user_agent.lower()
 
-    if "edg/" in ua:
+    if (
+        "edg/" in ua
+        or "edga/" in ua
+        or "edgios/" in ua
+    ):
         return "Edge"
 
     elif "opr/" in ua or "opera" in ua:
         return "Opera"
+
+    elif "samsungbrowser" in ua:
+        return "Samsung Internet"
 
     elif "chrome" in ua or "crios" in ua:
         return "Chrome"
@@ -180,9 +215,9 @@ def detect_browser(user_agent):
     return "Other"
 
 
-# -----------------------------------
-# Detect device
-# -----------------------------------
+# ==========================================
+# 6. DETECT DEVICE
+# ==========================================
 
 def detect_device(user_agent):
 
@@ -194,15 +229,19 @@ def detect_device(user_agent):
     elif "android" in ua and "mobile" not in ua:
         return "Tablet"
 
-    elif "mobile" in ua or "iphone" in ua:
+    elif (
+        "mobile" in ua
+        or "iphone" in ua
+        or "ipod" in ua
+    ):
         return "Mobile"
 
     return "Desktop"
 
 
-# -----------------------------------
-# Detect operating system
-# -----------------------------------
+# ==========================================
+# 7. DETECT OPERATING SYSTEM
+# ==========================================
 
 def detect_os(user_agent):
 
@@ -211,11 +250,18 @@ def detect_os(user_agent):
     if "android" in ua:
         return "Android"
 
-    elif "iphone" in ua or "ipad" in ua:
+    elif (
+        "iphone" in ua
+        or "ipad" in ua
+        or "ipod" in ua
+    ):
         return "iOS"
 
     elif "windows" in ua:
         return "Windows"
+
+    elif "cros" in ua:
+        return "ChromeOS"
 
     elif "mac os" in ua:
         return "macOS"
@@ -226,20 +272,78 @@ def detect_os(user_agent):
     return "Other"
 
 
-# ===================================
-# 1. COLLECT WEBSITE TRAFFIC
-# ===================================
+# ==========================================
+# 8. TRACKING ERROR RESPONSE
+# ==========================================
+
+def tracking_error(message, status):
+
+    current_app.logger.warning(
+        "Tracking rejected | Status: %s | Reason: %s",
+        status,
+        message
+    )
+
+    return jsonify({
+        "success": False,
+        "message": message
+    }), status
+
+
+# ==========================================
+# 9. SERIALIZE TRAFFIC RECORD
+# ==========================================
+
+def serialize_traffic(record):
+
+    record["_id"] = str(record["_id"])
+
+    record["websiteId"] = str(
+        record["websiteId"]
+    )
+
+    timestamp = record.get("timestamp")
+
+    if isinstance(timestamp, datetime):
+
+        if timestamp.tzinfo is None:
+
+            timestamp = timestamp.replace(
+                tzinfo=timezone.utc
+            )
+
+        record["timestamp"] = (
+            timestamp.astimezone(timezone.utc)
+            .isoformat()
+        )
+
+    return record
+
+
+# ==========================================
+# 10. COLLECT WEBSITE TRAFFIC
+# ==========================================
 
 @traffic_bp.route("/api/track", methods=["POST"])
 def track_traffic():
 
+    current_app.logger.info(
+        "Tracking request received | Origin: %s",
+        request.headers.get("Origin", "Missing")
+    )
+
     try:
+
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict):
-            return jsonify({
-                "message": "Invalid JSON data"
-            }), 400
+
+            return tracking_error(
+                "Invalid JSON data",
+                400
+            )
+
+        # Required tracking fields
 
         required_fields = [
             "websiteId",
@@ -252,35 +356,85 @@ def track_traffic():
         for field in required_fields:
 
             if not isinstance(data.get(field), str):
-                return jsonify({
-                    "message": f"Invalid or missing {field}"
-                }), 400
+
+                return tracking_error(
+                    f"Invalid or missing {field}",
+                    400
+                )
 
             if not data[field].strip():
-                return jsonify({
-                    "message": f"{field} is required"
-                }), 400
+
+                return tracking_error(
+                    f"{field} is required",
+                    400
+                )
+
+        # Extract tracking details
 
         website_id = data["websiteId"]
 
+        visitor_id = data["visitorId"]
+
+        session_id = data["sessionId"]
+
+        verification_token = data["verificationToken"]
+
+        page_url = data["pageUrl"]
+
+        # Validate input lengths
+
+        if (
+            len(visitor_id) > 128
+            or len(session_id) > 128
+            or len(verification_token) > 512
+            or len(page_url) > 4096
+        ):
+
+            return tracking_error(
+                "Tracking field length exceeded",
+                400
+            )
+
+        # Validate website ID
+
         if not ObjectId.is_valid(website_id):
-            return jsonify({
-                "message": "Invalid website ID"
-            }), 400
+
+            return tracking_error(
+                "Invalid website ID",
+                400
+            )
+
+        current_app.logger.info(
+            "Processing tracking request | Website: %s",
+            website_id
+        )
+
+        # Find registered website
 
         website = websites.find_one({
+
             "_id": ObjectId(website_id)
+
         })
 
         if not website:
-            return jsonify({
-                "message": "Website not found"
-            }), 404
 
-        if not website.get("isVerified"):
-            return jsonify({
-                "message": "Website is not verified"
-            }), 403
+            return tracking_error(
+                "Website not found",
+                404
+            )
+
+        # Allow tracking only after verification
+
+        if website.get("isVerified") is not True:
+
+            return tracking_error(
+                "Website verification is pending. "
+                "Please verify your website first.",
+                403
+            )
+
+        # Validate tracking token
 
         expected_token = str(
             website.get("verificationToken", "")
@@ -288,18 +442,21 @@ def track_traffic():
 
         if not expected_token or not compare_digest(
             expected_token.encode(),
-            data["verificationToken"].encode()
+            verification_token.encode()
         ):
-            return jsonify({
-                "message": "Invalid tracking token"
-            }), 403
 
-        # Validate registered website origin
+            return tracking_error(
+                "Invalid tracking token",
+                403
+            )
+
+        # Validate website origin
+
         registered_origin = get_origin(
             website.get("websiteUrl", "")
         )
 
-        page_origin = get_origin(data["pageUrl"])
+        page_origin = get_origin(page_url)
 
         request_origin = get_origin(
             request.headers.get("Origin", "")
@@ -310,52 +467,117 @@ def track_traffic():
             or page_origin != registered_origin
             or request_origin != registered_origin
         ):
-            return jsonify({
-                "message": "Website origin mismatch"
-            }), 403
 
-        if (
-            len(data["visitorId"]) > 128
-            or len(data["sessionId"]) > 128
-        ):
-            return jsonify({
-                "message": "Invalid visitor or session ID"
-            }), 400
+            current_app.logger.warning(
+                "Origin mismatch | Registered: %s | "
+                "Page: %s | Request: %s",
+                registered_origin,
+                page_origin,
+                request_origin
+            )
 
-        event_type = data.get("eventType", "pageview")
+            return tracking_error(
+                "Website origin mismatch",
+                403
+            )
 
-        if event_type != "pageview":
-            return jsonify({
-                "message": "Unsupported event type"
-            }), 400
+        # Validate page URL
 
-        user_agent = request.headers.get(
-            "User-Agent", ""
+        cleaned_page_url = clean_url(page_url)
+
+        if not cleaned_page_url:
+
+            return tracking_error(
+                "Invalid page URL",
+                400
+            )
+
+        # Validate event type
+
+        event_type = data.get(
+            "eventType",
+            "pageview"
         )
 
+        if event_type != "pageview":
+
+            return tracking_error(
+                "Unsupported event type",
+                400
+            )
+
+        # Extract browser information
+
+        user_agent = request.headers.get(
+            "User-Agent",
+            ""
+        )
+
+        browser = detect_browser(user_agent)
+
+        device = detect_device(user_agent)
+
+        operating_system = detect_os(user_agent)
+
+        page_title = data.get("pageTitle", "")
+
+        if not isinstance(page_title, str):
+            page_title = ""
+
+        # Prepare MongoDB document
+
         traffic_data = {
+
             "websiteId": ObjectId(website_id),
-            "visitorId": data["visitorId"],
-            "sessionId": data["sessionId"],
-            "pageUrl": clean_url(data["pageUrl"]),
-            "pageTitle": str(
-                data.get("pageTitle", "")
-            )[:200],
+
+            "visitorId": visitor_id,
+
+            "sessionId": session_id,
+
+            "pageUrl": cleaned_page_url,
+
+            "pageTitle": page_title[:200],
+
             "referrer": clean_url(
                 data.get("referrer", "")
             ),
-            "browser": detect_browser(user_agent),
-            "device": detect_device(user_agent),
-            "operatingSystem": detect_os(user_agent),
+
+            "browser": browser,
+
+            "device": device,
+
+            "operatingSystem": operating_system,
+
             "eventType": event_type,
+
             "timestamp": datetime.now(timezone.utc)
+
         }
 
-        result = traffic.insert_one(traffic_data)
+        # Insert traffic into MongoDB
+
+        result = traffic.insert_one(
+            traffic_data
+        )
+
+        current_app.logger.info(
+            "Traffic recorded successfully | "
+            "Website: %s | Device: %s | "
+            "Browser: %s | OS: %s",
+            website_id,
+            device,
+            browser,
+            operating_system
+        )
 
         return jsonify({
+
+            "success": True,
+
             "message": "Traffic recorded successfully",
+
             "trafficId": str(result.inserted_id)
+
         }), 201
 
     except Exception:
@@ -365,13 +587,17 @@ def track_traffic():
         )
 
         return jsonify({
+
+            "success": False,
+
             "message": "Unable to record traffic"
+
         }), 500
 
 
-# ===================================
-# 2. GET WEBSITE TRAFFIC RECORDS
-# ===================================
+# ==========================================
+# 11. GET WEBSITE TRAFFIC RECORDS
+# ==========================================
 
 @traffic_bp.route(
     "/api/traffic/<website_id>",
@@ -380,46 +606,135 @@ def track_traffic():
 @traffic_auth_required
 def get_traffic(user_id, website_id):
 
-    website = get_owned_website(
-        user_id, website_id
-    )
+    try:
 
-    if not website:
+        website = get_owned_website(
+            user_id,
+            website_id
+        )
+
+        if not website:
+
+            return jsonify({
+                "message": "Verified website not found"
+            }), 404
+
+        # Pagination
+
+        try:
+
+            page = int(
+                request.args.get("page", 1)
+            )
+
+            limit = int(
+                request.args.get("limit", 100)
+            )
+
+            if page < 1 or page > 100000:
+                raise ValueError()
+
+            if limit < 1 or limit > 100:
+                raise ValueError()
+
+        except ValueError:
+
+            return jsonify({
+                "message": "Invalid pagination values"
+            }), 400
+
+        query = {
+
+            "websiteId": ObjectId(website_id),
+
+            "eventType": "pageview"
+
+        }
+
+        total = traffic.count_documents(query)
+
+        records = (
+            traffic.find(query)
+            .sort("timestamp", -1)
+            .skip((page - 1) * limit)
+            .limit(limit)
+        )
+
+        result = [
+
+            serialize_traffic(record)
+
+            for record in records
+
+        ]
+
         return jsonify({
-            "message": "Website not found"
-        }), 404
 
-    records = traffic.find({
-        "websiteId": ObjectId(website_id)
-    }).sort("timestamp", -1).limit(100)
+            "success": True,
 
-    result = []
+            "websiteId": website_id,
 
-    for record in records:
+            "page": page,
 
-        record["_id"] = str(record["_id"])
+            "limit": limit,
 
-        record["websiteId"] = str(
-            record["websiteId"]
+            "total": total,
+
+            "totalReturned": len(result),
+
+            "records": result,
+
+            "traffic": result
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to retrieve traffic records"
         )
 
-        record["timestamp"] = (
-            record["timestamp"]
-            .replace(tzinfo=timezone.utc)
-            .isoformat()
-        )
-
-        result.append(record)
-
-    return jsonify({
-        "totalReturned": len(result),
-        "traffic": result
-    }), 200
+        return jsonify({
+            "message": "Unable to retrieve traffic"
+        }), 500
 
 
-# ===================================
-# 3. GET TRAFFIC SUMMARY
-# ===================================
+# ==========================================
+# 12. GROUP TRAFFIC STATISTICS
+# ==========================================
+
+def group_traffic(query, field):
+
+    return list(traffic.aggregate([
+
+        {
+            "$match": query
+        },
+
+        {
+            "$group": {
+
+                "_id": "$" + field,
+
+                "count": {
+                    "$sum": 1
+                }
+
+            }
+        },
+
+        {
+            "$sort": {
+                "count": -1
+            }
+        }
+
+    ]))
+
+
+# ==========================================
+# 13. GET TRAFFIC SUMMARY
+# ==========================================
 
 @traffic_bp.route(
     "/api/traffic/<website_id>/summary",
@@ -428,79 +743,184 @@ def get_traffic(user_id, website_id):
 @traffic_auth_required
 def traffic_summary(user_id, website_id):
 
-    website = get_owned_website(
-        user_id, website_id
-    )
+    try:
 
-    if not website:
+        website = get_owned_website(
+            user_id,
+            website_id
+        )
+
+        if not website:
+
+            return jsonify({
+                "message": "Verified website not found"
+            }), 404
+
+        query = {
+
+            "websiteId": ObjectId(website_id),
+
+            "eventType": "pageview"
+
+        }
+
+        # Total page views
+
+        total_views = traffic.count_documents(
+            query
+        )
+
+        # Unique visitors
+
+        unique_visitors = len(
+
+            traffic.distinct(
+                "visitorId",
+                query
+            )
+
+        )
+
+        # Total sessions
+
+        total_sessions = len(
+
+            traffic.distinct(
+                "sessionId",
+                query
+            )
+
+        )
+
+        # Today's page views (UTC)
+
+        today = datetime.now(
+            timezone.utc
+        ).replace(
+
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+
+        )
+
+        today_views = traffic.count_documents({
+
+            **query,
+
+            "timestamp": {
+
+                "$gte": today,
+
+                "$lt": today + timedelta(days=1)
+
+            }
+
+        })
+
+        # Device statistics
+
+        device_data = group_traffic(
+            query,
+            "device"
+        )
+
+        # Browser statistics
+
+        browser_data = group_traffic(
+            query,
+            "browser"
+        )
+
+        # Operating system statistics
+
+        os_data = group_traffic(
+            query,
+            "operatingSystem"
+        )
+
+        # Top 10 visited pages
+
+        top_pages = list(traffic.aggregate([
+
+            {
+                "$match": query
+            },
+
+            {
+                "$group": {
+
+                    "_id": "$pageUrl",
+
+                    "count": {
+                        "$sum": 1
+                    }
+
+                }
+            },
+
+            {
+                "$sort": {
+                    "count": -1
+                }
+            },
+
+            {
+                "$limit": 10
+            }
+
+        ]))
+
+        current_app.logger.info(
+            "Traffic summary | Website: %s | "
+            "Visitors: %s | Views: %s | Sessions: %s",
+            website_id,
+            unique_visitors,
+            total_views,
+            total_sessions
+        )
+
         return jsonify({
-            "message": "Website not found"
-        }), 404
 
-    query = {
-        "websiteId": ObjectId(website_id),
-        "eventType": "pageview"
-    }
+            "success": True,
 
-    total_views = traffic.count_documents(query)
+            "websiteId": website_id,
 
-    unique_visitors = len(
-        traffic.distinct("visitorId", query)
-    )
+            "websiteName": website.get("websiteName"),
 
-    total_sessions = len(
-        traffic.distinct("sessionId", query)
-    )
+            "totalPageViews": total_views,
 
-    today = datetime.now(timezone.utc).replace(
-        hour=0,
-        minute=0,
-        second=0,
-        microsecond=0
-    )
+            "uniqueVisitors": unique_visitors,
 
-    today_views = traffic.count_documents({
-        **query,
-        "timestamp": {"$gte": today}
-    })
+            "totalSessions": total_sessions,
 
-    device_data = list(traffic.aggregate([
-        {"$match": query},
-        {
-            "$group": {
-                "_id": "$device",
-                "count": {"$sum": 1}
-            }
-        },
-        {"$sort": {"count": -1}}
-    ]))
+            "todayPageViews": today_views,
 
-    browser_data = list(traffic.aggregate([
-        {"$match": query},
-        {
-            "$group": {
-                "_id": "$browser",
-                "count": {"$sum": 1}
-            }
-        },
-        {"$sort": {"count": -1}}
-    ]))
+            "devices": device_data,
 
-    return jsonify({
-        "websiteId": website_id,
-        "websiteName": website.get("websiteName"),
-        "totalPageViews": total_views,
-        "uniqueVisitors": unique_visitors,
-        "totalSessions": total_sessions,
-        "todayPageViews": today_views,
-        "devices": device_data,
-        "browsers": browser_data
-    }), 200
+            "browsers": browser_data,
+
+            "operatingSystems": os_data,
+
+            "topPages": top_pages
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to calculate traffic summary"
+        )
+
+        return jsonify({
+            "message": "Unable to calculate traffic summary"
+        }), 500
 
 
-# ===================================
-# 4. GET DAILY TRAFFIC
-# ===================================
+# ==========================================
+# 14. GET DAILY TRAFFIC
+# ==========================================
 
 @traffic_bp.route(
     "/api/traffic/<website_id>/daily",
@@ -509,83 +929,177 @@ def traffic_summary(user_id, website_id):
 @traffic_auth_required
 def daily_traffic(user_id, website_id):
 
-    website = get_owned_website(
-        user_id, website_id
-    )
-
-    if not website:
-        return jsonify({
-            "message": "Website not found"
-        }), 404
-
     try:
-        days = int(request.args.get("days", 7))
 
-        if days < 1 or days > 365:
-            raise ValueError()
+        website = get_owned_website(
+            user_id,
+            website_id
+        )
 
-    except ValueError:
-        return jsonify({
-            "message": "Days must be between 1 and 365"
-        }), 400
+        if not website:
 
-    today = datetime.now(timezone.utc).replace(
-        hour=0,
-        minute=0,
-        second=0,
-        microsecond=0
-    )
+            return jsonify({
+                "message": "Verified website not found"
+            }), 404
 
-    start_date = today - timedelta(days=days - 1)
+        try:
 
-    pipeline = [
-        {
-            "$match": {
-                "websiteId": ObjectId(website_id),
-                "eventType": "pageview",
-                "timestamp": {
-                    "$gte": start_date,
-                    "$lt": today + timedelta(days=1)
+            days = int(
+                request.args.get("days", 7)
+            )
+
+            if days < 1 or days > 365:
+                raise ValueError()
+
+        except ValueError:
+
+            return jsonify({
+                "message": "Days must be between 1 and 365"
+            }), 400
+
+        today = datetime.now(
+            timezone.utc
+        ).replace(
+
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+
+        )
+
+        start_date = today - timedelta(
+            days=days - 1
+        )
+
+        pipeline = [
+
+            {
+                "$match": {
+
+                    "websiteId": ObjectId(website_id),
+
+                    "eventType": "pageview",
+
+                    "timestamp": {
+
+                        "$gte": start_date,
+
+                        "$lt": today + timedelta(days=1)
+
+                    }
+
+                }
+            },
+
+            {
+                "$group": {
+
+                    "_id": {
+
+                        "$dateToString": {
+
+                            "format": "%Y-%m-%d",
+
+                            "date": "$timestamp",
+
+                            "timezone": "UTC"
+
+                        }
+
+                    },
+
+                    "pageViews": {
+                        "$sum": 1
+                    },
+
+                    "visitorIds": {
+                        "$addToSet": "$visitorId"
+                    }
+
+                }
+            },
+
+            {
+                "$project": {
+
+                    "pageViews": 1,
+
+                    "uniqueVisitors": {
+                        "$size": "$visitorIds"
+                    }
+
+                }
+            },
+
+            {
+                "$sort": {
+                    "_id": 1
                 }
             }
-        },
-        {
-            "$group": {
-                "_id": {
-                    "$dateToString": {
-                        "format": "%Y-%m-%d",
-                        "date": "$timestamp",
-                        "timezone": "UTC"
-                    }
-                },
-                "pageViews": {"$sum": 1}
-            }
-        },
-        {"$sort": {"_id": 1}}
-    ]
 
-    records = list(traffic.aggregate(pipeline))
+        ]
 
-    counts = {
-        record["_id"]: record["pageViews"]
-        for record in records
-    }
+        records = list(
+            traffic.aggregate(pipeline)
+        )
 
-    result = []
+        counts = {
 
-    for i in range(days):
+            record["_id"]: record
 
-        date = (
-            start_date + timedelta(days=i)
-        ).strftime("%Y-%m-%d")
+            for record in records
 
-        result.append({
-            "date": date,
-            "pageViews": counts.get(date, 0)
-        })
+        }
 
-    return jsonify({
-        "websiteId": website_id,
-        "days": days,
-        "dailyTraffic": result
-    }), 200
+        result = []
+
+        # Fill missing dates with zero traffic
+
+        for i in range(days):
+
+            date = (
+
+                start_date + timedelta(days=i)
+
+            ).strftime("%Y-%m-%d")
+
+            record = counts.get(date, {})
+
+            result.append({
+
+                "date": date,
+
+                "pageViews": record.get(
+                    "pageViews", 0
+                ),
+
+                "uniqueVisitors": record.get(
+                    "uniqueVisitors", 0
+                )
+
+            })
+
+        return jsonify({
+
+            "success": True,
+
+            "websiteId": website_id,
+
+            "days": days,
+
+            "timezone": "UTC",
+
+            "dailyTraffic": result
+
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Failed to retrieve daily traffic"
+        )
+
+        return jsonify({
+            "message": "Unable to retrieve daily traffic"
+        }), 500
