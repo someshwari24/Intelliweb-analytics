@@ -1,3 +1,4 @@
+import Workspace, { Landing } from "./components/Workspace";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 // Authentication Pages
@@ -35,7 +36,7 @@ export default function App() {
 
                 <Route
                     path="/"
-                    element={<Navigate to="/login" replace />}
+                    element={<Landing />}
                 />
 
 
@@ -58,7 +59,7 @@ export default function App() {
                     path="/dashboard"
                     element={
                         <ProtectedRoute>
-                            {(user) => <Dashboard user={user} />}
+                            {(user) => <Workspace><Dashboard user={user} /></Workspace>}
                         </ProtectedRoute>
                     }
                 />
@@ -70,7 +71,7 @@ export default function App() {
                     path="/websites"
                     element={
                         <ProtectedRoute>
-                            {() => <Websites />}
+                            {() => <Workspace><Websites /></Workspace>}
                         </ProtectedRoute>
                     }
                 />
@@ -82,7 +83,7 @@ export default function App() {
                     path="/analytics"
                     element={
                         <ProtectedRoute>
-                            {() => <Analytics />}
+                            {() => <Workspace><Analytics /></Workspace>}
                         </ProtectedRoute>
                     }
                 />
@@ -94,7 +95,7 @@ export default function App() {
                     path="/prediction"
                     element={
                         <ProtectedRoute>
-                            {() => <Prediction />}
+                            {() => <Workspace><Prediction /></Workspace>}
                         </ProtectedRoute>
                     }
                 />
@@ -106,7 +107,7 @@ export default function App() {
                     path="/anomalies"
                     element={
                         <ProtectedRoute>
-                            {() => <Anomalies />}
+                            {() => <Workspace><Anomalies /></Workspace>}
                         </ProtectedRoute>
                     }
                 />
@@ -118,7 +119,7 @@ export default function App() {
                     path="/alerts"
                     element={
                         <ProtectedRoute>
-                            {() => <Alerts />}
+                            {() => <Workspace><Alerts /></Workspace>}
                         </ProtectedRoute>
                     }
                 />
@@ -130,7 +131,7 @@ export default function App() {
                     path="/alert-settings"
                     element={
                         <ProtectedRoute>
-                            {() => <AlertSettings />}
+                            {() => <Workspace><AlertSettings /></Workspace>}
                         </ProtectedRoute>
                     }
                 />

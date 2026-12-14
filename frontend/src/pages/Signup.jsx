@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
+import AuthLayout, { PasswordField } from "../components/AuthLayout";
 
 function Signup() {
 
@@ -64,123 +65,14 @@ function Signup() {
     }
   }
 
-  return (
-
-    <div className="auth-container">
-
-      <div className="auth-card">
-
-        <h2 className="brand">
-          IntelliWeb Analytics
-        </h2>
-
-        <p className="text-center text-muted">
-          AI-Powered Web Traffic Analysis
-        </p>
-
-        <h4 className="text-center mb-4">
-          Create Account
-        </h4>
-
-        {error && (
-          <div className="alert alert-danger">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-
-          <label className="form-label">
-            Full Name
-          </label>
-
-          <input
-            type="text"
-            name="name"
-            className="form-control mb-3"
-            placeholder="Enter your full name"
-            value={form.name}
-            onChange={handleChange}
-            required
-          />
-
-          <label className="form-label">
-            Username
-          </label>
-
-          <input
-            type="text"
-            name="username"
-            className="form-control mb-3"
-            placeholder="Choose a username"
-            value={form.username}
-            onChange={handleChange}
-            required
-          />
-
-          <label className="form-label">
-            Email
-          </label>
-
-          <input
-            type="email"
-            name="email"
-            className="form-control mb-3"
-            placeholder="Enter your email"
-            value={form.email}
-            onChange={handleChange}
-            required
-          />
-
-          <label className="form-label">
-            Password
-          </label>
-
-          <input
-            type="password"
-            name="password"
-            className="form-control mb-3"
-            placeholder="Minimum 8 characters"
-            value={form.password}
-            onChange={handleChange}
-            minLength={8}
-            maxLength={128}
-            required
-          />
-
-          <label className="form-label">
-            Confirm Password
-          </label>
-
-          <input
-            type="password"
-            name="confirmPassword"
-            className="form-control mb-4"
-            placeholder="Re-enter your password"
-            value={form.confirmPassword}
-            onChange={handleChange}
-            required
-          />
-
-          <button
-            type="submit"
-            className="btn btn-primary w-100"
-            disabled={loading}
-          >
-            {loading ? "Registering..." : "Sign Up"}
-          </button>
-
-        </form>
-
-        <p className="text-center mt-3 mb-0">
-          Already have an account?{" "}
-          <Link to="/login">Login</Link>
-        </p>
-
-      </div>
-
-    </div>
-  );
+  return <AuthLayout signup={true}>
+    
+    {error && <div className="iw-message" role="alert">{error}</div>}
+    <form onSubmit={handleSubmit}><div className="iw-field"><label htmlFor="name">Full name</label><input id="name" name="name" type="text" autoComplete="name" value={form.name} onChange={handleChange} required /></div>
+<div className="iw-field"><label htmlFor="username">Username</label><input id="username" name="username" type="text" autoComplete="username" value={form.username} onChange={handleChange} required /></div>
+<div className="iw-field"><label htmlFor="email">Email address</label><input id="email" name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange} required /></div><PasswordField name="password" label="Password" value={form.password} onChange={handleChange} signup={true}/><p className="iw-hint">Use at least 8 characters.</p><PasswordField name="confirmPassword" label="Confirm password" value={form.confirmPassword} onChange={handleChange} signup />
+    <button className="iw-submit" type="submit" disabled={loading}>{loading ? "Creating account…" : "Create account"}</button></form>
+    <p className="iw-switch">Already have an account? <Link to="/login">Sign in</Link></p>
+  </AuthLayout>;
 }
-
 export default Signup;

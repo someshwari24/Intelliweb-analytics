@@ -10,7 +10,7 @@
     --border-color: #e2e8f0;
 
     min-height: 100vh;
-    background: #f5f7fb;
+    background: var(--iw-bg);
     padding: 30px;
     color: var(--text-primary);
 }
@@ -122,7 +122,7 @@
 }
 
 .alerts-summary-card {
-    background: white;
+    background: var(--iw-card);
     padding: 24px;
     border-radius: 14px;
     border: 1px solid #e2e8f0;
@@ -244,7 +244,7 @@
     gap: 12px;
     padding: 18px 22px;
     border-radius: 10px;
-    background: white;
+    background: var(--iw-card);
     border: 1px solid #e2e8f0;
 }
 
@@ -282,7 +282,7 @@
 ========================================== */
 
 .alerts-panel {
-    background: white;
+    background: var(--iw-card);
     border-radius: 14px;
     padding: 25px;
     margin-bottom: 25px;
@@ -346,7 +346,7 @@
 }
 
 .scheduler-details > div {
-    background: #f8fafc;
+    background: var(--iw-bg);
     border-radius: 10px;
     padding: 16px;
     border: 1px solid #e2e8f0;
@@ -404,7 +404,7 @@
     flex-wrap: wrap;
     gap: 20px;
     padding: 20px;
-    background: #f8fafc;
+    background: var(--iw-bg);
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     margin-bottom: 25px;
@@ -419,7 +419,7 @@
     display: block;
     font-size: 14px;
     font-weight: 600;
-    color: #334155;
+    color: var(--iw-text);
     margin-bottom: 8px;
 }
 
@@ -428,8 +428,8 @@
     border-radius: 8px;
     border-color: #cbd5e1;
     font-size: 14px;
-    color: #334155;
-    background-color: white;
+    color: var(--iw-text);
+    background-color: var(--iw-card);
 }
 
 .alerts-filter-group .form-select:focus {
@@ -476,7 +476,7 @@
 }
 
 .notification-card {
-    background: white;
+    background: var(--iw-card);
     border: 1px solid #e2e8f0;
     border-left: 4px solid #cbd5e1;
     border-radius: 12px;
@@ -501,7 +501,7 @@
 }
 
 .notification-read {
-    background: #ffffff;
+    background: var(--iw-card);
     border-left-color: #cbd5e1;
 }
 
@@ -648,7 +648,7 @@
 }
 
 .notification-metrics > div {
-    background: #f8fafc;
+    background: var(--iw-bg);
     padding: 16px;
     border: 1px solid #e2e8f0;
     border-radius: 9px;
@@ -787,7 +787,7 @@
 .alerts-empty {
     text-align: center;
     padding: 60px 20px;
-    background: #f8fafc;
+    background: var(--iw-bg);
     border: 2px dashed #e2e8f0;
     border-radius: 12px;
 }
@@ -806,7 +806,7 @@
 
 .alerts-empty h3 {
     font-size: 20px;
-    color: #334155;
+    color: var(--iw-text);
     margin-bottom: 12px;
 }
 

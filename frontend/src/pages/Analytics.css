@@ -1,9 +1,9 @@
 .analytics-container {
     min-height: 100vh;
-    background: #f4f4fc;
+    background: var(--iw-bg);
     padding: 30px;
-    font-family: Arial, sans-serif;
-    color: #1f2937;
+    font-family: inherit;
+    color: var(--iw-text);
 }
 
 /* Header */
@@ -17,7 +17,7 @@
 }
 
 .analytics-header h1 {
-    color: #302c78;
+    color: var(--iw-text);
     font-size: 32px;
     margin-bottom: 8px;
 }
@@ -44,7 +44,7 @@
     align-items: flex-end;
     flex-wrap: wrap;
     gap: 20px;
-    background: white;
+    background: var(--iw-card);
     padding: 22px;
     border-radius: 12px;
     margin-bottom: 25px;
@@ -68,8 +68,8 @@
     padding: 12px;
     border: 1px solid #d1d5db;
     border-radius: 6px;
-    background: white;
-    color: #1f2937;
+    background: var(--iw-card);
+    color: var(--iw-text);
     font-size: 14px;
 }
 
@@ -102,7 +102,7 @@
 }
 
 .analytics-metric {
-    background: white;
+    background: var(--iw-card);
     padding: 24px;
     border-radius: 12px;
     border-left: 4px solid #5145cd;
@@ -116,7 +116,7 @@
 }
 
 .analytics-metric h2 {
-    color: #302c78;
+    color: var(--iw-text);
     font-size: 32px;
     font-weight: bold;
     margin: 0;
@@ -125,7 +125,7 @@
 /* Analytics Cards */
 
 .analytics-card {
-    background: white;
+    background: var(--iw-card);
     padding: 24px;
     border-radius: 12px;
     margin-bottom: 25px;
@@ -134,7 +134,7 @@
 }
 
 .analytics-card h3 {
-    color: #302c78;
+    color: var(--iw-text);
     font-size: 21px;
     margin-bottom: 20px;
 }
@@ -180,7 +180,7 @@
 
 .analytics-table th {
     background: #f0efff;
-    color: #302c78;
+    color: var(--iw-text);
     padding: 14px;
     text-align: left;
     white-space: nowrap;
