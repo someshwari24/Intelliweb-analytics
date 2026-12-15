@@ -13,6 +13,8 @@ import { Websites } from "./pages/Websites.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import Prediction from "./pages/Prediction.jsx";
 import Anomalies from "./pages/Anomalies.jsx";
+//new code
+import CSVAnalytics from "./pages/CSVAnalytics.jsx";
 
 // Phase 8 - Alerts and Monitoring
 import Alerts from "./pages/Alerts.jsx";
@@ -145,7 +147,19 @@ export default function App() {
                 />
 
                 {/* CSV Prediction Route */}
-
+                {/* new code */}
+                <Route
+                    path="/csv-analytics"
+                    element={
+                    <ProtectedRoute>
+                        {() => (
+                            <Workspace>
+                            <CSVAnalytics />
+                            </Workspace>
+                        )}
+                    </ProtectedRoute>
+                    }
+                />
                 
            </Routes>
 

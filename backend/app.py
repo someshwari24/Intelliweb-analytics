@@ -24,6 +24,8 @@ from routes.traffic_routes import traffic_bp
 from routes.prediction_routes import prediction_bp
 from routes.anomaly_routes import anomaly_bp
 from routes.alert_routes import alert_bp
+# new code
+from routes.csv_routes import csv_bp
 
 # Import monitoring services
 from services.monitoring_service import (
@@ -209,6 +211,9 @@ app.register_blueprint(prediction_bp)
 app.register_blueprint(anomaly_bp)
 
 app.register_blueprint(alert_bp)
+
+#new code
+app.register_blueprint(csv_bp)
 
 
 # ==================================================
